@@ -212,7 +212,32 @@
         <div class="leaves-range-tabs" id="leavesRangeTabs">
           <button type="button" class="filter-tab active" data-range="daily">Daily</button>
           <button type="button" class="filter-tab" data-range="weekly">Weekly</button>
+          <button type="button" class="filter-tab" data-range="monthly">Monthly</button>
           <button type="button" class="filter-tab" data-range="custom">Custom Range</button>
+        </div>
+        <div class="leaves-modal-filters">
+          <div>
+            <label for="leavesCentreFilter">Centre</label>
+            <select id="leavesCentreFilter" class="select-input">
+              <option value="all">All Centres</option>
+              <option value="zmec_01">ZMEC 01</option>
+              <option value="zmec_02">ZMEC 02</option>
+              <option value="zmec_03">ZMEC 03</option>
+              <option value="zmec_04">ZMEC 04</option>
+              <option value="zmec_05">ZMEC 05</option>
+            </select>
+          </div>
+          <div>
+            <label for="leavesRoleFilter">Department / Role</label>
+            <select id="leavesRoleFilter" class="select-input">
+              <option value="all">All Staff</option>
+              <option value="doctor">Doctors Only</option>
+              <option value="optom">Optoms Only</option>
+              <option value="mlop">MLOPs Only</option>
+              <option value="admin_ot">Admin &amp; OT Only</option>
+              <option value="support">Support Staff Only</option>
+            </select>
+          </div>
         </div>
         <div id="leavesCustomDates" class="leaves-custom-dates hidden">
           <div>

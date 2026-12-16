@@ -230,6 +230,8 @@
   const leavesCustomDates = document.getElementById('leavesCustomDates');
   const leavesFromDate = document.getElementById('leavesFromDate');
   const leavesToDate = document.getElementById('leavesToDate');
+  const leavesCentreFilter = document.getElementById('leavesCentreFilter');
+  const leavesRoleFilter = document.getElementById('leavesRoleFilter');
   const leavesReportPreview = document.getElementById('leavesReportPreview');
   const copyLeavesConfirmBtn = document.getElementById('copyLeavesConfirmBtn');
   const downloadLeavesCsvBtn = document.getElementById('downloadLeavesCsvBtn');
@@ -1739,8 +1741,21 @@
     return list;
   }
 
+  function getMonthRangeISO(centerISO) {
+    const [y, m] = centerISO.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    const mm = String(m).padStart(2, '0');
+    return {
+      from: `${y}-${mm}-01`,
+      to: `${y}-${mm}-${String(lastDay).padStart(2, '0')}`,
+      monthLabel: new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
+    };
+  }
+
   function collectLeavesForRange(fromISO, toISO) {
     const dates = getDatesInRange(fromISO, toISO);
+    const selectedCentre = leavesCentreFilter.value || 'all';
+    const selectedRole = leavesRoleFilter.value || 'all';
     const entries = [];
     dates.forEach((dStr) => {
       const state = allDaysState[dStr];
@@ -1750,9 +1765,10 @@
       // Map each staffId on leave to their centre(s) & replacement(s)
       const seenStaff = new Set();
       resolved.resolvedCentres.forEach((centre) => {
-        if (!matchesCentre(centre.id)) return;
+        if (selectedCentre !== 'all' && centre.id !== selectedCentre) return;
         centre.slots.forEach((slot) => {
-          if (!slot.isOnLeave || !matchesFilter(slot.staff)) return;
+          if (!slot.isOnLeave) return;
+          if (selectedRole !== 'all' && slot.staff?.category !== selectedRole) return;
           seenStaff.add(slot.staff.id);
           const leaveInfo = getLeaveDurationInfo(state, slot.staff.id);
           const isPermission = leaveInfo.mode === 'Custom';
@@ -1776,11 +1792,12 @@
       });
 
       // Also catch anyone marked on leave in Staff Availability who might not be in a centre slot
-      if (activeCentreFilter === 'all') {
+      if (selectedCentre === 'all') {
         state.leaves.forEach((staffId) => {
           if (seenStaff.has(staffId)) return;
           const staff = getStaffById(staffId);
-          if (!staff || !matchesFilter(staff)) return;
+          if (!staff) return;
+          if (selectedRole !== 'all' && staff.category !== selectedRole) return;
           const leaveInfo = getLeaveDurationInfo(state, staffId);
           entries.push({
             date: dStr,
@@ -1798,16 +1815,24 @@
   }
 
   function getActiveLeavesRange() {
+    const centreOpt = leavesCentreFilter.options[leavesCentreFilter.selectedIndex]?.text || 'All Centres';
+    const roleOpt = leavesRoleFilter.options[leavesRoleFilter.selectedIndex]?.text || 'All Staff';
+    const filterSuffix = ` | ${centreOpt} · ${roleOpt}`;
+
     if (leavesRangeMode === 'daily') {
-      return { from: currentDate, to: currentDate, label: `Daily (${formatDisplayDate(currentDate)})` };
+      return { from: currentDate, to: currentDate, label: `Daily (${formatDisplayDate(currentDate)})${filterSuffix}` };
     }
     if (leavesRangeMode === 'weekly') {
       const wk = getWeekRangeISO(currentDate);
-      return { from: wk.from, to: wk.to, label: `Weekly (${wk.from} to ${wk.to})` };
+      return { from: wk.from, to: wk.to, label: `Weekly (${wk.from} to ${wk.to})${filterSuffix}` };
+    }
+    if (leavesRangeMode === 'monthly') {
+      const mo = getMonthRangeISO(currentDate);
+      return { from: mo.from, to: mo.to, label: `Monthly (${mo.monthLabel})${filterSuffix}` };
     }
     const from = leavesFromDate.value || currentDate;
     const to = leavesToDate.value || from;
-    return { from, to, label: `Custom (${from} to ${to})` };
+    return { from, to, label: `Custom (${from} to ${to})${filterSuffix}` };
   }
 
   function updateLeavesPreview() {
@@ -1996,6 +2021,8 @@
 
   leavesFromDate.addEventListener('change', updateLeavesPreview);
   leavesToDate.addEventListener('change', updateLeavesPreview);
+  leavesCentreFilter.addEventListener('change', updateLeavesPreview);
+  leavesRoleFilter.addEventListener('change', updateLeavesPreview);
 
   copyLeavesConfirmBtn.addEventListener('click', () => {
     const text = leavesReportPreview.value;

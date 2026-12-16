@@ -997,7 +997,8 @@ body {
   flex-wrap: wrap;
 }
 
-.leaves-custom-dates {
+.leaves-custom-dates,
+.leaves-modal-filters {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -1007,7 +1008,8 @@ body {
   display: none;
 }
 
-.leaves-custom-dates label {
+.leaves-custom-dates label,
+.leaves-modal-filters label {
   display: block;
   font-size: 12px;
   font-weight: 600;
