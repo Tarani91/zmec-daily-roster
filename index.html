@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZMEC Optom Replacement & Daily Schedule Tool</title>
+  <link rel="icon" type="image/png" href="ZMEC Logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Executive Header -->
+    <header class="topbar no-print">
+      <div class="brand">
+        <img src="ZMEC Logo.png" alt="ZMEC Logo" class="brand-logo" />
+        <div>
+          <h1>ZMEC Optom Roster &amp; Replacement</h1>
+          <p class="subtitle">
+            Executive Manager Daily Scheduling &amp; Leave Coverage
+            <span id="syncStatus" class="sync-pill sync-saving" title="Real-time multi-user sync status">&#9679; Connecting...</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="date-picker-group">
+          <button type="button" id="prevDayBtn" class="btn btn-icon" title="Previous Day" aria-label="Previous Day">&lsaquo;</button>
+          <input type="date" id="scheduleDate" class="date-input" aria-label="Schedule Date" />
+          <button type="button" id="nextDayBtn" class="btn btn-icon" title="Next Day" aria-label="Next Day">&rsaquo;</button>
+          <button type="button" id="todayBtn" class="btn btn-ghost btn-sm">Today</button>
+        </div>
+
+        <div class="action-buttons">
+          <button type="button" id="editTimingsBtn" class="btn btn-secondary">
+            <span>&#9201;</span> Edit Timings &amp; Roster
+          </button>
+          <button type="button" id="copySummaryBtn" class="btn btn-secondary">
+            <span>&#128203;</span> Copy Summary
+          </button>
+          <button type="button" id="downloadCsvBtn" class="btn btn-primary">
+            <span>&#11015;</span> Download CSV
+          </button>
+          <button type="button" id="printPdfBtn" class="btn btn-dark">
+            <span>&#128424;</span> Print / PDF
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- KPI Summary Strip -->
+    <section class="kpi-strip" aria-label="Daily Summary">
+      <div class="kpi-card">
+        <span class="kpi-label">Total Staff</span>
+        <strong class="kpi-value" id="kpiTotal">0</strong>
+        <span class="kpi-sub" id="kpiTotalSub">Doctors &middot; Optoms &middot; Staff</span>
+      </div>
+      <div class="kpi-card kpi-success">
+        <span class="kpi-label">Present Today</span>
+        <strong class="kpi-value" id="kpiPresent">15</strong>
+        <span class="kpi-sub">Available for duty</span>
+      </div>
+      <div class="kpi-card kpi-danger">
+        <span class="kpi-label">On Leave</span>
+        <strong class="kpi-value" id="kpiLeave">0</strong>
+        <span class="kpi-sub" id="kpiLeaveNames">None</span>
+      </div>
+      <div class="kpi-card kpi-warning">
+        <span class="kpi-label">Replacements</span>
+        <strong class="kpi-value" id="kpiReplaced">0</strong>
+        <span class="kpi-sub" id="kpiReplacedSub">All default</span>
+      </div>
+      <div class="kpi-card kpi-info">
+        <span class="kpi-label">Camp Duty</span>
+        <strong class="kpi-value" id="kpiCamp">No Camp</strong>
+        <span class="kpi-sub" id="kpiCampSub">0 assigned</span>
+      </div>
+    </section>
+
+    <!-- Main Dashboard: Centre-wise Schedule + Camps Column -->
+    <main class="dashboard-layout">
+      <!-- Left/Main: Centre-wise Schedule Cards -->
+      <section class="centres-section">
+        <div class="section-header">
+          <div>
+            <h2>Centre-Wise Schedule</h2>
+            <p class="section-hint no-print">Toggle <strong>On Leave</strong> to auto-replace, or <strong>drag &#8942;&#8942;</strong> to move/rearrange staff between centres.</p>
+          </div>
+          <div class="section-header-actions no-print">
+            <button type="button" id="resetDayBtn" class="btn btn-ghost btn-sm">Reset Day to Default</button>
+          </div>
+        </div>
+
+        <div class="filters-stack no-print">
+          <div class="role-filter-bar" id="centreFilterBar" role="tablist" aria-label="Filter by Centre">
+            <button type="button" class="filter-tab active" data-centre="all">All Centres</button>
+            <button type="button" class="filter-tab" data-centre="zmec_01">ZMEC 01</button>
+            <button type="button" class="filter-tab" data-centre="zmec_02">ZMEC 02</button>
+            <button type="button" class="filter-tab" data-centre="zmec_03">ZMEC 03</button>
+            <button type="button" class="filter-tab" data-centre="zmec_04">ZMEC 04</button>
+            <button type="button" class="filter-tab" data-centre="zmec_05">ZMEC 05</button>
+          </div>
+
+          <div class="role-filter-bar" id="roleFilterBar" role="tablist" aria-label="Filter by Department">
+            <button type="button" class="filter-tab active" data-filter="all">All Staff</button>
+            <button type="button" class="filter-tab" data-filter="doctor">Doctors</button>
+            <button type="button" class="filter-tab" data-filter="optom">Optoms</button>
+            <button type="button" class="filter-tab" data-filter="mlop">MLOPs</button>
+            <button type="button" class="filter-tab" data-filter="admin_ot">Admin &amp; OT</button>
+            <button type="button" class="filter-tab" data-filter="support">Support Staff</button>
+          </div>
+
+          <div class="designation-legend" aria-label="Designation Color Legend">
+            <span class="legend-title">Legend:</span>
+            <span class="legend-item"><span class="role-dot badge-doctor"></span> Doctor</span>
+            <span class="legend-item"><span class="role-dot badge-sr"></span> Senior Optom</span>
+            <span class="legend-item"><span class="role-dot badge-jr"></span> Jr Optom</span>
+            <span class="legend-item"><span class="role-dot badge-mlop"></span> MLOP</span>
+            <span class="legend-item"><span class="role-dot badge-head"></span> Centre Head</span>
+            <span class="legend-item"><span class="role-dot badge-ot"></span> OT</span>
+            <span class="legend-item"><span class="role-dot badge-admin"></span> Admin / OPD / Cashier / Counsellor</span>
+            <span class="legend-item"><span class="role-dot badge-support"></span> Support / Security / Driver</span>
+          </div>
+        </div>
+
+        <div id="centresGrid" class="centres-grid">
+          <!-- Populated by app.js -->
+        </div>
+      </section>
+
+      <!-- Right Column: Camps & Staff Pool -->
+      <aside class="side-column">
+        <!-- Camps Card -->
+        <section class="camp-card" aria-label="Camps Allocation">
+          <div class="camp-header">
+            <div>
+              <h2>Camps</h2>
+              <p class="section-hint">Select No Camps or assign 2&ndash;3 staff</p>
+            </div>
+            <label class="toggle-switch no-print" title="Toggle Camp Active">
+              <input type="checkbox" id="campToggle" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="camp-mode-tabs no-print">
+            <button type="button" id="noCampBtn" class="mode-tab active">No Camps</button>
+            <button type="button" id="activeCampBtn" class="mode-tab">Camp Active (2&ndash;3)</button>
+          </div>
+
+          <div id="campBody" class="camp-body">
+            <!-- Populated by app.js -->
+          </div>
+        </section>
+
+        <!-- Quick Leave & Availability Board -->
+        <section class="roster-card no-print" aria-label="Staff Availability & Leave Board">
+          <div class="roster-header">
+            <h2>Staff Availability</h2>
+            <span class="badge badge-neutral">Click to toggle Leave</span>
+          </div>
+          <input type="text" id="staffSearchInput" class="text-input staff-search-input" placeholder="Search staff name..." aria-label="Search staff" />
+          <div id="staffPoolContainer" class="staff-pool">
+            <!-- Populated by app.js -->
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Print-only 1-Page Executive Sheet -->
+    <section id="printSheet" class="print-only print-sheet" aria-label="Printable Daily Schedule">
+      <!-- Populated by app.js -->
+    </section>
+  </div>
+
+  <!-- Modal: Edit Timings & Default Roster -->
+  <div id="timingsModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Edit Timings &amp; Default Roster</h2>
+          <p class="section-hint">Update shift timings for each centre slot. Changes save automatically.</p>
+        </div>
+        <button type="button" id="closeModalBtn" class="btn btn-icon" aria-label="Close">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body">
+        <!-- Populated by app.js -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="restoreDefaultsBtn" class="btn btn-ghost">Restore Factory Defaults</button>
+        <button type="button" id="saveTimingsBtn" class="btn btn-primary">Save &amp; Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
