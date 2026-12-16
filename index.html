@@ -40,6 +40,9 @@
           <button type="button" id="copySummaryBtn" class="btn btn-secondary">
             <span>&#128203;</span> Copy Summary
           </button>
+          <button type="button" id="copyLeavesBtn" class="btn btn-secondary">
+            <span>&#128221;</span> Copy Leaves
+          </button>
           <button type="button" id="downloadCsvBtn" class="btn btn-primary">
             <span>&#11015;</span> Download CSV
           </button>
@@ -191,6 +194,41 @@
       <div class="modal-footer">
         <button type="button" id="restoreDefaultsBtn" class="btn btn-ghost">Restore Factory Defaults</button>
         <button type="button" id="saveTimingsBtn" class="btn btn-primary">Save &amp; Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Leaves & Permissions Report (Daily / Weekly / Custom) -->
+  <div id="leavesModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="leavesModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="leavesModalTitle">Leaves &amp; Permissions Report</h2>
+          <p class="section-hint">Copy or download leaves and hourly permissions for Daily, Weekly, or Custom dates.</p>
+        </div>
+        <button type="button" id="closeLeavesModalBtn" class="btn btn-icon" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="leaves-range-tabs" id="leavesRangeTabs">
+          <button type="button" class="filter-tab active" data-range="daily">Daily</button>
+          <button type="button" class="filter-tab" data-range="weekly">Weekly</button>
+          <button type="button" class="filter-tab" data-range="custom">Custom Range</button>
+        </div>
+        <div id="leavesCustomDates" class="leaves-custom-dates hidden">
+          <div>
+            <label for="leavesFromDate">From Date</label>
+            <input type="date" id="leavesFromDate" class="text-input" />
+          </div>
+          <div>
+            <label for="leavesToDate">To Date</label>
+            <input type="date" id="leavesToDate" class="text-input" />
+          </div>
+        </div>
+        <textarea id="leavesReportPreview" class="leaves-preview-box" readonly aria-label="Leaves and Permissions Report Preview"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="downloadLeavesCsvBtn" class="btn btn-secondary">&#11015; Download Leaves CSV</button>
+        <button type="button" id="copyLeavesConfirmBtn" class="btn btn-primary">&#128203; Copy to Clipboard</button>
       </div>
     </div>
   </div>

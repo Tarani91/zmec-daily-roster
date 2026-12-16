@@ -217,12 +217,22 @@
   const downloadCsvBtn = document.getElementById('downloadCsvBtn');
   const printPdfBtn = document.getElementById('printPdfBtn');
   const copySummaryBtn = document.getElementById('copySummaryBtn');
+  const copyLeavesBtn = document.getElementById('copyLeavesBtn');
   const editTimingsBtn = document.getElementById('editTimingsBtn');
   const timingsModal = document.getElementById('timingsModal');
   const closeModalBtn = document.getElementById('closeModalBtn');
   const saveTimingsBtn = document.getElementById('saveTimingsBtn');
   const restoreDefaultsBtn = document.getElementById('restoreDefaultsBtn');
   const modalBody = document.getElementById('modalBody');
+  const leavesModal = document.getElementById('leavesModal');
+  const closeLeavesModalBtn = document.getElementById('closeLeavesModalBtn');
+  const leavesRangeTabs = document.getElementById('leavesRangeTabs');
+  const leavesCustomDates = document.getElementById('leavesCustomDates');
+  const leavesFromDate = document.getElementById('leavesFromDate');
+  const leavesToDate = document.getElementById('leavesToDate');
+  const leavesReportPreview = document.getElementById('leavesReportPreview');
+  const copyLeavesConfirmBtn = document.getElementById('copyLeavesConfirmBtn');
+  const downloadLeavesCsvBtn = document.getElementById('downloadLeavesCsvBtn');
   const toastEl = document.getElementById('toast');
   const syncStatusEl = document.getElementById('syncStatus');
 
@@ -1699,6 +1709,175 @@
     }
   }
 
+  // Modal: Leaves & Permissions Report (Daily / Weekly / Custom)
+  let leavesRangeMode = 'daily';
+
+  function getWeekRangeISO(centerISO) {
+    const [y, m, d] = centerISO.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const dayOfWeek = dt.getDay(); // 0=Sun, 1=Mon..6=Sat
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const mon = new Date(dt);
+    mon.setDate(dt.getDate() + diffToMon);
+    const sun = new Date(mon);
+    sun.setDate(mon.getDate() + 6);
+    const toISO = (x) =>
+      `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    return { from: toISO(mon), to: toISO(sun) };
+  }
+
+  function getDatesInRange(fromISO, toISO) {
+    if (!fromISO || !toISO || fromISO > toISO) return [];
+    const list = [];
+    let cur = fromISO;
+    let guard = 0;
+    while (cur <= toISO && guard < 120) {
+      list.push(cur);
+      cur = shiftDateISO(cur, 1);
+      guard += 1;
+    }
+    return list;
+  }
+
+  function collectLeavesForRange(fromISO, toISO) {
+    const dates = getDatesInRange(fromISO, toISO);
+    const entries = [];
+    dates.forEach((dStr) => {
+      const state = allDaysState[dStr];
+      if (!state || !Array.isArray(state.leaves) || state.leaves.length === 0) return;
+      const resolved = computeResolvedSchedule(state);
+
+      // Map each staffId on leave to their centre(s) & replacement(s)
+      const seenStaff = new Set();
+      resolved.resolvedCentres.forEach((centre) => {
+        if (!matchesCentre(centre.id)) return;
+        centre.slots.forEach((slot) => {
+          if (!slot.isOnLeave || !matchesFilter(slot.staff)) return;
+          seenStaff.add(slot.staff.id);
+          const leaveInfo = getLeaveDurationInfo(state, slot.staff.id);
+          const isPermission = leaveInfo.mode === 'Custom';
+          const repName =
+            slot.staff.role === 'Driver'
+              ? 'No Replacement'
+              : slot.replacement
+                ? `${slot.replacement.name} [${slot.replacementType.toUpperCase()}]`
+                : 'UNFILLED';
+
+          entries.push({
+            date: dStr,
+            centre: centre.name,
+            name: slot.staff.name,
+            role: slot.staff.role,
+            type: isPermission ? 'Permission' : 'Leave',
+            duration: leaveInfo.label,
+            replacement: repName,
+          });
+        });
+      });
+
+      // Also catch anyone marked on leave in Staff Availability who might not be in a centre slot
+      if (activeCentreFilter === 'all') {
+        state.leaves.forEach((staffId) => {
+          if (seenStaff.has(staffId)) return;
+          const staff = getStaffById(staffId);
+          if (!staff || !matchesFilter(staff)) return;
+          const leaveInfo = getLeaveDurationInfo(state, staffId);
+          entries.push({
+            date: dStr,
+            centre: 'Standby / Pool',
+            name: staff.name,
+            role: staff.role,
+            type: leaveInfo.mode === 'Custom' ? 'Permission' : 'Leave',
+            duration: leaveInfo.label,
+            replacement: '-',
+          });
+        });
+      }
+    });
+    return entries;
+  }
+
+  function getActiveLeavesRange() {
+    if (leavesRangeMode === 'daily') {
+      return { from: currentDate, to: currentDate, label: `Daily (${formatDisplayDate(currentDate)})` };
+    }
+    if (leavesRangeMode === 'weekly') {
+      const wk = getWeekRangeISO(currentDate);
+      return { from: wk.from, to: wk.to, label: `Weekly (${wk.from} to ${wk.to})` };
+    }
+    const from = leavesFromDate.value || currentDate;
+    const to = leavesToDate.value || from;
+    return { from, to, label: `Custom (${from} to ${to})` };
+  }
+
+  function updateLeavesPreview() {
+    const range = getActiveLeavesRange();
+    const entries = collectLeavesForRange(range.from, range.to);
+
+    const lines = [`*ZMEC Leaves & Permissions — ${range.label}*`, ''];
+
+    if (entries.length === 0) {
+      lines.push('No leaves or permissions recorded for this period.');
+    } else {
+      let currentGroupDate = null;
+      let fullLeaves = 0;
+      let permissions = 0;
+
+      entries.forEach((e) => {
+        if (e.date !== currentGroupDate) {
+          if (currentGroupDate !== null) lines.push('');
+          currentGroupDate = e.date;
+          lines.push(`*${formatDisplayDate(e.date)}*`);
+        }
+        if (e.type === 'Permission') permissions += 1;
+        else fullLeaves += 1;
+
+        const repPart = e.replacement && e.replacement !== '-' ? ` → ${e.replacement}` : '';
+        lines.push(`  • ${e.name} (${e.centre}) — ${e.type}: ${e.duration}${repPart}`);
+      });
+
+      lines.push('');
+      lines.push(`*Total:* ${fullLeaves} Full Day Leave(s), ${permissions} Permission(s)`);
+    }
+
+    leavesReportPreview.value = lines.join('\n');
+  }
+
+  function openLeavesModal() {
+    const wk = getWeekRangeISO(currentDate);
+    if (!leavesFromDate.value) leavesFromDate.value = wk.from;
+    if (!leavesToDate.value) leavesToDate.value = wk.to;
+    leavesCustomDates.classList.toggle('hidden', leavesRangeMode !== 'custom');
+    updateLeavesPreview();
+    leavesModal.classList.remove('hidden');
+  }
+
+  function closeLeavesModal() {
+    leavesModal.classList.add('hidden');
+  }
+
+  function downloadLeavesCSV() {
+    const range = getActiveLeavesRange();
+    const entries = collectLeavesForRange(range.from, range.to);
+    const rows = [['Date', 'Centre', 'Staff Name', 'Role', 'Type', 'Duration', 'Replacement']];
+    entries.forEach((e) => {
+      rows.push([e.date, e.centre, e.name, e.role, e.type, e.duration, e.replacement]);
+    });
+    const csvContent =
+      '\uFEFF' +
+      rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ZMEC_Leaves_${range.from}_to_${range.to}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Downloaded ZMEC_Leaves_${range.from}_to_${range.to}.csv`);
+  }
+
   // Modal: Edit Timings
   function openTimingsModal() {
     modalBody.innerHTML = '';
@@ -1799,6 +1978,36 @@
   downloadCsvBtn.addEventListener('click', downloadCSV);
   printPdfBtn.addEventListener('click', () => window.print());
   copySummaryBtn.addEventListener('click', copySummaryText);
+  copyLeavesBtn.addEventListener('click', openLeavesModal);
+  closeLeavesModalBtn.addEventListener('click', closeLeavesModal);
+  leavesModal.addEventListener('click', (e) => {
+    if (e.target === leavesModal) closeLeavesModal();
+  });
+
+  leavesRangeTabs.querySelectorAll('.filter-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      leavesRangeMode = tab.dataset.range;
+      leavesRangeTabs.querySelectorAll('.filter-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      leavesCustomDates.classList.toggle('hidden', leavesRangeMode !== 'custom');
+      updateLeavesPreview();
+    });
+  });
+
+  leavesFromDate.addEventListener('change', updateLeavesPreview);
+  leavesToDate.addEventListener('change', updateLeavesPreview);
+
+  copyLeavesConfirmBtn.addEventListener('click', () => {
+    const text = leavesReportPreview.value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        () => showToast('Leaves & Permissions report copied!'),
+        () => showToast('Could not copy automatically.')
+      );
+    }
+  });
+
+  downloadLeavesCsvBtn.addEventListener('click', downloadLeavesCSV);
 
   editTimingsBtn.addEventListener('click', openTimingsModal);
   closeModalBtn.addEventListener('click', closeTimingsModal);
