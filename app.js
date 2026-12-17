@@ -958,7 +958,7 @@
                     <span class="replacement-label">
                       Replacement:
                       <strong>${slot.replacement ? slot.replacement.name : 'None Available'}</strong>
-                      ${slot.replacement ? `<span class="role-dot ${getRoleBadgeClass(slot.replacement.role)}" title="${escapeHtml(slot.replacement.role)}"></span>` : ''}
+                      ${slot.replacement ? `<span class="role-dot ${getRoleBadgeClass(slot.replacement.role)}" data-role="${escapeHtml(slot.replacement.role)}" title="${escapeHtml(slot.replacement.role)}"></span>` : ''}
                     </span>
                     ${repBadge}
                   </div>
@@ -982,7 +982,7 @@
               <div class="staff-identity">
                 <div class="staff-name-line">
                   <span class="drag-handle no-print" title="Drag to move or rearrange">&#8942;&#8942;</span>
-                  <span class="role-dot ${getRoleBadgeClass(slot.staff.role)}" title="${escapeHtml(slot.staff.role)}"></span>
+                  <span class="role-dot ${getRoleBadgeClass(slot.staff.role)}" data-role="${escapeHtml(slot.staff.role)}" title="${escapeHtml(slot.staff.role)}"></span>
                   <span class="staff-name original-name">${slot.staff.name}</span>
                   ${statusBadge}
                 </div>
