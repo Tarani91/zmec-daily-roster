@@ -661,15 +661,7 @@
         return floatingSameCat.find((s) => s.role === originalStaff.role) || floatingSameCat[0];
       }
 
-      // 2. For Optoms: check floating MLOPs (e.g., Tarani, Deepa Mani)
-      if (originalStaff.category === 'optom') {
-        const floatingMlops = STAFF_ROSTER.filter(
-          (s) => s.category === 'mlop' && !activeCentreStaffIds.has(s.id) && isAvailable(s)
-        );
-        if (floatingMlops.length > 0) return floatingMlops[0];
-      }
-
-      // 3. For MLOPs: check any available floating Optom or other MLOP
+      // 2. For MLOPs: check any available floating or other MLOP
       if (originalStaff.category === 'mlop') {
         const availableMlops = STAFF_ROSTER.filter(
           (s) => s.category === 'mlop' && isAvailable(s)
@@ -677,7 +669,7 @@
         if (availableMlops.length > 0) return availableMlops[0];
       }
 
-      // 4. Same role/category staff from another centre (if no floating staff left)
+      // 3. Same role/category staff from another centre (if no floating staff left)
       const sameCatAny = STAFF_ROSTER.filter(
         (s) => matchesRoleRule(s) && isAvailable(s)
       );
@@ -1177,16 +1169,14 @@
     html += `<option value="" ${!isAuto && currentManual === '' ? 'selected' : ''}>-- Leave Unfilled --</option>`;
 
     let groups = [
-      { label: 'Doctors', filter: (s) => s.category === 'doctor' },
-      { label: 'Optoms', filter: (s) => s.category === 'optom' },
       { label: 'MLOPs', filter: (s) => s.category === 'mlop' },
       { label: 'Admin, Centre Heads & OT', filter: (s) => s.category === 'admin_ot' },
-      { label: 'Support Staff', filter: (s) => s.role === 'Support Staff' },
-      { label: 'Security', filter: (s) => s.role === 'Security' },
     ];
 
     if (slot.staff.role === 'Doctor') {
       groups = [{ label: 'Doctors', filter: (s) => s.category === 'doctor' }];
+    } else if (slot.staff.category === 'optom') {
+      groups = [{ label: 'Optoms', filter: (s) => s.category === 'optom' }];
     } else if (slot.staff.role === 'Support Staff') {
       groups = [{ label: 'Support Staff', filter: (s) => s.role === 'Support Staff' }];
     } else if (slot.staff.role === 'Security') {
