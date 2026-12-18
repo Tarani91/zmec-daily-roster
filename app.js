@@ -218,6 +218,7 @@
   const printPdfBtn = document.getElementById('printPdfBtn');
   const copySummaryBtn = document.getElementById('copySummaryBtn');
   const copyLeavesBtn = document.getElementById('copyLeavesBtn');
+  const plannedLeaveBtn = document.getElementById('plannedLeaveBtn');
   const editTimingsBtn = document.getElementById('editTimingsBtn');
   const timingsModal = document.getElementById('timingsModal');
   const closeModalBtn = document.getElementById('closeModalBtn');
@@ -235,6 +236,19 @@
   const leavesReportPreview = document.getElementById('leavesReportPreview');
   const copyLeavesConfirmBtn = document.getElementById('copyLeavesConfirmBtn');
   const downloadLeavesCsvBtn = document.getElementById('downloadLeavesCsvBtn');
+  const plannedLeaveModal = document.getElementById('plannedLeaveModal');
+  const closePlannedLeaveBtn = document.getElementById('closePlannedLeaveBtn');
+  const donePlannedLeaveBtn = document.getElementById('donePlannedLeaveBtn');
+  const plannedStaffSelect = document.getElementById('plannedStaffSelect');
+  const plannedLeaveMode = document.getElementById('plannedLeaveMode');
+  const plannedFromTime = document.getElementById('plannedFromTime');
+  const plannedTimeSep = document.getElementById('plannedTimeSep');
+  const plannedToTime = document.getElementById('plannedToTime');
+  const calPrevMonthBtn = document.getElementById('calPrevMonthBtn');
+  const calNextMonthBtn = document.getElementById('calNextMonthBtn');
+  const calMonthLabel = document.getElementById('calMonthLabel');
+  const plannedCalendarGrid = document.getElementById('plannedCalendarGrid');
+  const plannedPersonList = document.getElementById('plannedPersonList');
   const toastEl = document.getElementById('toast');
   const syncStatusEl = document.getElementById('syncStatus');
 
@@ -792,6 +806,9 @@
     renderCampSection(dayState, resolved);
     renderStaffPool(dayState, resolved);
     renderPrintMeta(dayState, resolved);
+    if (plannedLeaveModal && !plannedLeaveModal.classList.contains('hidden')) {
+      renderPlannedCalendar();
+    }
   }
 
   function renderKPIs(dayState, resolved) {
@@ -1893,6 +1910,159 @@
     showToast(`Downloaded ZMEC_Leaves_${range.from}_to_${range.to}.csv`);
   }
 
+  // Modal: Planned Leave Calendar
+  let plannedCalYear = Number(currentDate.split('-')[0]);
+  let plannedCalMonth = Number(currentDate.split('-')[1]) - 1; // 0-indexed
+
+  function populatePlannedControls() {
+    if (plannedStaffSelect.options.length === 0) {
+      const groups = [
+        { label: 'Doctors', cat: 'doctor' },
+        { label: 'Optoms', cat: 'optom' },
+        { label: 'MLOPs', cat: 'mlop' },
+        { label: 'Admin, Centre Heads & OT', cat: 'admin_ot' },
+        { label: 'Support Staff, Security & Driver', cat: 'support' },
+      ];
+      let html = '';
+      groups.forEach((g) => {
+        const list = STAFF_ROSTER.filter((s) => s.category === g.cat);
+        html += `<optgroup label="${g.label}">`;
+        list.forEach((s) => {
+          html += `<option value="${s.id}">${s.name} (${s.role})</option>`;
+        });
+        html += `</optgroup>`;
+      });
+      plannedStaffSelect.innerHTML = html;
+    }
+
+    if (plannedFromTime.options.length === 0) {
+      plannedFromTime.innerHTML = buildTimeSelectOptions('10:00 AM');
+      plannedToTime.innerHTML = buildTimeSelectOptions('11:00 AM');
+    }
+  }
+
+  function togglePlannedLeaveForDate(dateStr, staffId) {
+    const state = getDayState(dateStr);
+    const idx = state.leaves.indexOf(staffId);
+    if (idx === -1) {
+      state.leaves.push(staffId);
+      if (plannedLeaveMode.value === 'Custom') {
+        state.leaveDurations[staffId] = {
+          mode: 'Custom',
+          from: plannedFromTime.value || '10:00 AM',
+          to: plannedToTime.value || '11:00 AM',
+        };
+      } else {
+        state.leaveDurations[staffId] = { mode: 'Full Day', from: '10:00 AM', to: '11:00 AM' };
+      }
+      showToast(`Marked ${getStaffById(staffId)?.name} on leave for ${dateStr}`);
+    } else {
+      state.leaves.splice(idx, 1);
+      delete state.leaveDurations[staffId];
+      showToast(`Removed leave for ${getStaffById(staffId)?.name} on ${dateStr}`);
+    }
+    saveDaysState(dateStr);
+    renderAll();
+    renderPlannedCalendar();
+  }
+
+  function renderPlannedCalendar() {
+    const staffId = plannedStaffSelect.value;
+    const todayISO = getTodayISO();
+
+    const firstDay = new Date(plannedCalYear, plannedCalMonth, 1);
+    const daysInMonth = new Date(plannedCalYear, plannedCalMonth + 1, 0).getDate();
+    const startWeekday = firstDay.getDay(); // 0=Sun..6=Sat
+    const leadingBlanks = startWeekday === 0 ? 6 : startWeekday - 1; // Monday-first
+
+    calMonthLabel.textContent = firstDay.toLocaleDateString('en-IN', {
+      month: 'long',
+      year: 'numeric',
+    });
+
+    plannedCalendarGrid.innerHTML = '';
+
+    for (let i = 0; i < leadingBlanks; i += 1) {
+      const blank = document.createElement('div');
+      blank.className = 'cal-day cal-empty';
+      plannedCalendarGrid.appendChild(blank);
+    }
+
+    const mm = String(plannedCalMonth + 1).padStart(2, '0');
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const dd = String(day).padStart(2, '0');
+      const dateStr = `${plannedCalYear}-${mm}-${dd}`;
+      const state = allDaysState[dateStr];
+      const leaves = state?.leaves || [];
+      const isSelectedStaffOnLeave = leaves.includes(staffId);
+      const otherCount = leaves.filter((id) => id !== staffId).length;
+      const otherNames = leaves
+        .filter((id) => id !== staffId)
+        .map((id) => getStaffById(id)?.name)
+        .filter(Boolean);
+
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'cal-day';
+      if (dateStr === todayISO) cell.classList.add('cal-today');
+      if (isSelectedStaffOnLeave) cell.classList.add('cal-selected-leave');
+      if (otherNames.length > 0) {
+        cell.title = `Also on leave: ${otherNames.join(', ')}`;
+      }
+
+      let tagHtml = '';
+      if (isSelectedStaffOnLeave) {
+        const info = getLeaveDurationInfo(state, staffId);
+        tagHtml = `<span class="cal-day-tag">${escapeHtml(info.label)}</span>`;
+      }
+
+      const othersHtml =
+        otherCount > 0 ? `<span class="cal-day-others">+${otherCount} other(s)</span>` : '';
+
+      cell.innerHTML = `
+        <span class="cal-day-num">${day}</span>
+        ${tagHtml}
+        ${othersHtml}
+      `;
+
+      cell.addEventListener('click', () => togglePlannedLeaveForDate(dateStr, staffId));
+      plannedCalendarGrid.appendChild(cell);
+    }
+
+    // List all planned leave dates for selected person (sorted)
+    const personDates = Object.keys(allDaysState)
+      .filter((d) => allDaysState[d]?.leaves?.includes(staffId))
+      .sort();
+
+    if (personDates.length === 0) {
+      plannedPersonList.innerHTML = '<span class="section-hint">No planned leaves marked yet. Click any date above to add.</span>';
+    } else {
+      plannedPersonList.innerHTML = personDates
+        .map((d) => {
+          const info = getLeaveDurationInfo(allDaysState[d], staffId);
+          return `<span class="planned-date-chip">${d} (${escapeHtml(info.label)}) <button type="button" data-date="${d}" title="Remove">&times;</button></span>`;
+        })
+        .join('');
+
+      plannedPersonList.querySelectorAll('button[data-date]').forEach((btn) => {
+        btn.addEventListener('click', () => togglePlannedLeaveForDate(btn.dataset.date, staffId));
+      });
+    }
+  }
+
+  function openPlannedLeaveModal() {
+    populatePlannedControls();
+    const [y, m] = currentDate.split('-').map(Number);
+    plannedCalYear = y;
+    plannedCalMonth = m - 1;
+    renderPlannedCalendar();
+    plannedLeaveModal.classList.remove('hidden');
+  }
+
+  function closePlannedLeaveModal() {
+    plannedLeaveModal.classList.add('hidden');
+  }
+
   // Modal: Edit Timings
   function openTimingsModal() {
     modalBody.innerHTML = '';
@@ -2025,6 +2195,39 @@
   });
 
   downloadLeavesCsvBtn.addEventListener('click', downloadLeavesCSV);
+
+  plannedLeaveBtn.addEventListener('click', openPlannedLeaveModal);
+  closePlannedLeaveBtn.addEventListener('click', closePlannedLeaveModal);
+  donePlannedLeaveBtn.addEventListener('click', closePlannedLeaveModal);
+  plannedLeaveModal.addEventListener('click', (e) => {
+    if (e.target === plannedLeaveModal) closePlannedLeaveModal();
+  });
+
+  plannedStaffSelect.addEventListener('change', renderPlannedCalendar);
+  plannedLeaveMode.addEventListener('change', () => {
+    const isCustom = plannedLeaveMode.value === 'Custom';
+    plannedFromTime.classList.toggle('hidden', !isCustom);
+    plannedTimeSep.classList.toggle('hidden', !isCustom);
+    plannedToTime.classList.toggle('hidden', !isCustom);
+  });
+
+  calPrevMonthBtn.addEventListener('click', () => {
+    plannedCalMonth -= 1;
+    if (plannedCalMonth < 0) {
+      plannedCalMonth = 11;
+      plannedCalYear -= 1;
+    }
+    renderPlannedCalendar();
+  });
+
+  calNextMonthBtn.addEventListener('click', () => {
+    plannedCalMonth += 1;
+    if (plannedCalMonth > 11) {
+      plannedCalMonth = 0;
+      plannedCalYear += 1;
+    }
+    renderPlannedCalendar();
+  });
 
   editTimingsBtn.addEventListener('click', openTimingsModal);
   closeModalBtn.addEventListener('click', closeTimingsModal);

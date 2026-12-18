@@ -34,6 +34,9 @@
         </div>
 
         <div class="action-buttons">
+          <button type="button" id="plannedLeaveBtn" class="btn btn-secondary">
+            <span>&#128197;</span> Planned Leave
+          </button>
           <button type="button" id="editTimingsBtn" class="btn btn-secondary">
             <span>&#9201;</span> Edit Timings &amp; Roster
           </button>
@@ -254,6 +257,59 @@
       <div class="modal-footer">
         <button type="button" id="downloadLeavesCsvBtn" class="btn btn-secondary">&#11015; Download Leaves CSV</button>
         <button type="button" id="copyLeavesConfirmBtn" class="btn btn-primary">&#128203; Copy to Clipboard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Planned Leave Calendar -->
+  <div id="plannedLeaveModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="plannedLeaveTitle">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="plannedLeaveTitle">Planned Leave Calendar</h2>
+          <p class="section-hint">Choose a staff member and click dates on the calendar to mark or remove planned leave.</p>
+        </div>
+        <button type="button" id="closePlannedLeaveBtn" class="btn btn-icon" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="planned-controls">
+          <div class="planned-control-field">
+            <label for="plannedStaffSelect">Select Staff Member</label>
+            <select id="plannedStaffSelect" class="select-input"></select>
+          </div>
+          <div class="planned-control-field">
+            <label for="plannedLeaveMode">Leave Duration</label>
+            <div class="leave-duration-row">
+              <select id="plannedLeaveMode" class="select-input">
+                <option value="Full Day">Full Day</option>
+                <option value="Custom">Custom</option>
+              </select>
+              <select id="plannedFromTime" class="select-input leave-time-select hidden"></select>
+              <span id="plannedTimeSep" class="leave-time-sep hidden">to</span>
+              <select id="plannedToTime" class="select-input leave-time-select hidden"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="calendar-nav">
+          <button type="button" id="calPrevMonthBtn" class="btn btn-secondary btn-sm">&lsaquo; Prev</button>
+          <strong id="calMonthLabel" class="calendar-month-title"></strong>
+          <button type="button" id="calNextMonthBtn" class="btn btn-secondary btn-sm">Next &rsaquo;</button>
+        </div>
+
+        <div class="calendar-weekdays">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div id="plannedCalendarGrid" class="calendar-grid"></div>
+
+        <div class="planned-summary-box">
+          <strong>Selected Person's Planned Leaves:</strong>
+          <div id="plannedPersonList" class="planned-chips-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="section-hint">Changes sync live to all users and update the daily schedule automatically.</span>
+        <button type="button" id="donePlannedLeaveBtn" class="btn btn-primary">Done</button>
       </div>
     </div>
   </div>
