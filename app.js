@@ -1441,10 +1441,42 @@
 
       card.innerHTML = headerHtml;
       card.appendChild(slotsWrapper);
+
+      if (centreEditable) {
+        const existingIds = new Set(centre.slots.map((sl) => sl.staffId));
+        const borrowCandidates = STAFF_ROSTER.filter(
+          (s) =>
+            !existingIds.has(s.id) &&
+            (!currentUser || currentUser.scopeCategory === 'all' || s.category === currentUser.scopeCategory)
+        );
+        if (borrowCandidates.length > 0) {
+          const borrowBar = document.createElement('div');
+          borrowBar.className = 'no-print';
+          borrowBar.style.cssText = 'padding: 0 14px 12px;';
+          const opts = borrowCandidates
+            .map((s) => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.role)})</option>`)
+            .join('');
+          borrowBar.innerHTML = `
+            <select class="select-input borrow-staff-select" data-centre-id="${centre.id}" aria-label="Add or borrow staff to ${centre.name}">
+              <option value="">+ Add / Borrow Staff to ${centre.name}...</option>
+              ${opts}
+            </select>
+          `;
+          card.appendChild(borrowBar);
+        }
+      }
+
       centresGrid.appendChild(card);
     });
 
     centresGrid.classList.toggle('single-centre', renderedCount === 1);
+
+    centresGrid.querySelectorAll('.borrow-staff-select').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        dropPoolStaffOnCentre(e.target.value, sel.dataset.centreId);
+      });
+    });
 
     // Bind slot events
     centresGrid.querySelectorAll('.staff-name-btn').forEach((btn) => {
@@ -1771,19 +1803,11 @@
     const query = staffSearchQuery.trim().toLowerCase();
     staffPoolContainer.innerHTML = '';
 
-    const dayCentres = getCentresForDay(dayState);
-    const allowedStaffIds = new Set();
-    if (currentUser && currentUser.scopeCentre !== 'all') {
-      const cObj = dayCentres.find((c) => c.id === currentUser.scopeCentre);
-      if (cObj) cObj.slots.forEach((sl) => allowedStaffIds.add(sl.staffId));
-    }
-
     groups.forEach((g) => {
       if (currentUser && currentUser.scopeCategory !== 'all' && g.cat !== currentUser.scopeCategory) return;
       const members = STAFF_ROSTER.filter(
         (s) =>
           s.category === g.cat &&
-          (allowedStaffIds.size === 0 || allowedStaffIds.has(s.id)) &&
           (!query || s.name.toLowerCase().includes(query) || s.role.toLowerCase().includes(query))
       );
       if (members.length === 0) return;
