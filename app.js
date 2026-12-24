@@ -249,6 +249,15 @@
   const calMonthLabel = document.getElementById('calMonthLabel');
   const plannedCalendarGrid = document.getElementById('plannedCalendarGrid');
   const plannedPersonList = document.getElementById('plannedPersonList');
+  const plannedBlockFrom = document.getElementById('plannedBlockFrom');
+  const plannedBlockTo = document.getElementById('plannedBlockTo');
+  const plannedBlockRangeBtn = document.getElementById('plannedBlockRangeBtn');
+  const viewSwitcher = document.getElementById('viewSwitcher');
+  const mainCalendarView = document.getElementById('mainCalendarView');
+  const mainCalPrevBtn = document.getElementById('mainCalPrevBtn');
+  const mainCalNextBtn = document.getElementById('mainCalNextBtn');
+  const mainCalMonthLabel = document.getElementById('mainCalMonthLabel');
+  const mainCalendarGrid = document.getElementById('mainCalendarGrid');
   const toastEl = document.getElementById('toast');
   const syncStatusEl = document.getElementById('syncStatus');
 
@@ -795,6 +804,125 @@
     return centreId === activeCentreFilter;
   }
 
+  let activeView = 'centres'; // 'centres' | 'calendar'
+  let mainCalYear = Number(currentDate.split('-')[0]);
+  let mainCalMonth = Number(currentDate.split('-')[1]) - 1;
+
+  function setMainView(view) {
+    activeView = view;
+    viewSwitcher.querySelectorAll('.view-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.view === view);
+    });
+    centresGrid.classList.toggle('hidden', view !== 'centres');
+    mainCalendarView.classList.toggle('hidden', view !== 'calendar');
+    if (view === 'calendar') {
+      const [y, m] = currentDate.split('-').map(Number);
+      mainCalYear = y;
+      mainCalMonth = m - 1;
+      renderMainCalendar();
+    }
+  }
+
+  function renderMainCalendar() {
+    const todayISO = getTodayISO();
+    const firstDay = new Date(mainCalYear, mainCalMonth, 1);
+    const daysInMonth = new Date(mainCalYear, mainCalMonth + 1, 0).getDate();
+    const startWeekday = firstDay.getDay();
+    const leadingBlanks = startWeekday === 0 ? 6 : startWeekday - 1;
+
+    mainCalMonthLabel.textContent = firstDay.toLocaleDateString('en-IN', {
+      month: 'long',
+      year: 'numeric',
+    });
+
+    mainCalendarGrid.innerHTML = '';
+
+    for (let i = 0; i < leadingBlanks; i += 1) {
+      const blank = document.createElement('div');
+      blank.className = 'main-cal-day cal-empty';
+      mainCalendarGrid.appendChild(blank);
+    }
+
+    const mm = String(mainCalMonth + 1).padStart(2, '0');
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const dd = String(day).padStart(2, '0');
+      const dateStr = `${mainCalYear}-${mm}-${dd}`;
+      const state = allDaysState[dateStr];
+      const dayCentres = state ? getCentresForDay(state) : DEFAULT_CENTRES;
+      const leaveIds = state?.leaves || [];
+
+      // Filter leaves by activeCentreFilter & activeFilter
+      const visibleLeaves = [];
+      const seen = new Set();
+      dayCentres.forEach((c) => {
+        if (!matchesCentre(c.id)) return;
+        c.slots.forEach((sl) => {
+          if (!leaveIds.includes(sl.staffId) || seen.has(sl.staffId)) return;
+          const st = getStaffById(sl.staffId);
+          if (!st || !matchesFilter(st)) return;
+          seen.add(sl.staffId);
+          visibleLeaves.push(st);
+        });
+      });
+      if (activeCentreFilter === 'all') {
+        leaveIds.forEach((id) => {
+          if (seen.has(id)) return;
+          const st = getStaffById(id);
+          if (st && matchesFilter(st)) visibleLeaves.push(st);
+        });
+      }
+
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'main-cal-day';
+      if (dateStr === todayISO) cell.classList.add('cal-today');
+      if (dateStr === currentDate) cell.classList.add('cal-active-day');
+
+      const maxShow = 3;
+      const pillsHtml = visibleLeaves
+        .slice(0, maxShow)
+        .map(
+          (st) =>
+            `<span class="main-cal-pill"><span class="role-dot ${getRoleBadgeClass(st.role)}"></span>${escapeHtml(st.name)}</span>`
+        )
+        .join('');
+      const moreHtml =
+        visibleLeaves.length > maxShow
+          ? `<span class="cal-day-others">+${visibleLeaves.length - maxShow} more</span>`
+          : '';
+
+      const campActive = state?.camp?.enabled;
+      const campHtml = campActive
+        ? `<span class="main-cal-camp">Camp: ${escapeHtml(state.camp.name || 'Active')}</span>`
+        : '';
+
+      cell.title =
+        visibleLeaves.length > 0
+          ? `On Leave: ${visibleLeaves.map((s) => s.name).join(', ')}`
+          : 'Click to open schedule';
+
+      cell.innerHTML = `
+        <div class="main-cal-top">
+          <span class="main-cal-num">${day}</span>
+          ${visibleLeaves.length > 0 ? `<span class="main-cal-count">${visibleLeaves.length}</span>` : ''}
+        </div>
+        <div class="main-cal-pills">
+          ${pillsHtml}
+          ${moreHtml}
+          ${campHtml}
+        </div>
+      `;
+
+      cell.addEventListener('click', () => {
+        currentDate = dateStr;
+        setMainView('centres');
+        renderAll();
+      });
+
+      mainCalendarGrid.appendChild(cell);
+    }
+  }
+
   // Rendering
   function renderAll() {
     dateInput.value = currentDate;
@@ -806,6 +934,9 @@
     renderCampSection(dayState, resolved);
     renderStaffPool(dayState, resolved);
     renderPrintMeta(dayState, resolved);
+    if (activeView === 'calendar') {
+      renderMainCalendar();
+    }
     if (plannedLeaveModal && !plannedLeaveModal.classList.contains('hidden')) {
       renderPlannedCalendar();
     }
@@ -992,7 +1123,7 @@
                 <div class="staff-name-line">
                   <span class="drag-handle no-print" title="Drag to move or rearrange">&#8942;&#8942;</span>
                   <span class="role-dot ${getRoleBadgeClass(slot.staff.role)}" data-role="${escapeHtml(slot.staff.role)}" title="${escapeHtml(slot.staff.role)}"></span>
-                  <span class="staff-name original-name">${slot.staff.name}</span>
+                  <button type="button" class="staff-name-btn" data-staff-id="${slot.staff.id}" title="Click to open ${escapeHtml(slot.staff.name)}'s Leave Calendar">${slot.staff.name}</button>
                   ${statusBadge}
                 </div>
                 <span class="timing-pill">&#128338; ${escapeHtml(slot.timing)}</span>
@@ -1020,6 +1151,13 @@
     centresGrid.classList.toggle('single-centre', renderedCount === 1);
 
     // Bind slot events
+    centresGrid.querySelectorAll('.staff-name-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPlannedLeaveModal(btn.dataset.staffId);
+      });
+    });
+
     centresGrid.querySelectorAll('.leave-toggle-btn').forEach((btn) => {
       btn.addEventListener('click', () => toggleLeave(btn.dataset.staffId));
     });
@@ -2050,8 +2188,13 @@
     }
   }
 
-  function openPlannedLeaveModal() {
+  function openPlannedLeaveModal(preselectStaffId = null) {
     populatePlannedControls();
+    if (preselectStaffId && getStaffById(preselectStaffId)) {
+      plannedStaffSelect.value = preselectStaffId;
+    }
+    if (!plannedBlockFrom.value) plannedBlockFrom.value = currentDate;
+    if (!plannedBlockTo.value) plannedBlockTo.value = currentDate;
     const [y, m] = currentDate.split('-').map(Number);
     plannedCalYear = y;
     plannedCalMonth = m - 1;
@@ -2196,8 +2339,60 @@
 
   downloadLeavesCsvBtn.addEventListener('click', downloadLeavesCSV);
 
-  plannedLeaveBtn.addEventListener('click', openPlannedLeaveModal);
+  plannedLeaveBtn.addEventListener('click', () => openPlannedLeaveModal());
   closePlannedLeaveBtn.addEventListener('click', closePlannedLeaveModal);
+
+  viewSwitcher.querySelectorAll('.view-tab').forEach((tab) => {
+    tab.addEventListener('click', () => setMainView(tab.dataset.view));
+  });
+
+  mainCalPrevBtn.addEventListener('click', () => {
+    mainCalMonth -= 1;
+    if (mainCalMonth < 0) {
+      mainCalMonth = 11;
+      mainCalYear -= 1;
+    }
+    renderMainCalendar();
+  });
+
+  mainCalNextBtn.addEventListener('click', () => {
+    mainCalMonth += 1;
+    if (mainCalMonth > 11) {
+      mainCalMonth = 0;
+      mainCalYear += 1;
+    }
+    renderMainCalendar();
+  });
+
+  plannedBlockRangeBtn.addEventListener('click', () => {
+    const staffId = plannedStaffSelect.value;
+    const from = plannedBlockFrom.value;
+    const to = plannedBlockTo.value;
+    if (!from || !to || from > to) {
+      showToast('Please select a valid From and To date range');
+      return;
+    }
+    const dates = getDatesInRange(from, to);
+    dates.forEach((dateStr) => {
+      const state = getDayState(dateStr);
+      if (!state.leaves.includes(staffId)) {
+        state.leaves.push(staffId);
+      }
+      if (plannedLeaveMode.value === 'Custom') {
+        state.leaveDurations[staffId] = {
+          mode: 'Custom',
+          from: plannedFromTime.value || '10:00 AM',
+          to: plannedToTime.value || '11:00 AM',
+        };
+      } else {
+        state.leaveDurations[staffId] = { mode: 'Full Day', from: '10:00 AM', to: '11:00 AM' };
+      }
+      saveDaysState(dateStr);
+    });
+    renderAll();
+    renderPlannedCalendar();
+    showToast(`Blocked ${dates.length} day(s) for ${getStaffById(staffId)?.name}`);
+  });
   donePlannedLeaveBtn.addEventListener('click', closePlannedLeaveModal);
   plannedLeaveModal.addEventListener('click', (e) => {
     if (e.target === plannedLeaveModal) closePlannedLeaveModal();

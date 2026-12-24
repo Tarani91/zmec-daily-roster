@@ -1214,6 +1214,201 @@ body {
   line-height: 1;
 }
 
+/* View Switcher & Main Calendar View */
+.view-switcher {
+  display: inline-flex;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.view-tab {
+  border: none;
+  background: transparent;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.view-tab.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.main-calendar-view {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.main-cal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.main-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.main-cal-day {
+  min-height: 92px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: all 0.12s ease;
+}
+
+.main-cal-day:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.main-cal-day.cal-empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+.main-cal-day.cal-today {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.main-cal-day.cal-active-day {
+  background: #eff6ff;
+  border-color: var(--primary);
+}
+
+.main-cal-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.main-cal-num {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.main-cal-count {
+  font-size: 10px;
+  font-weight: 700;
+  background: #fee2e2;
+  color: var(--danger);
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+.main-cal-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.main-cal-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.main-cal-camp {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--info);
+  background: var(--info-soft);
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Clickable staff name & quick range block */
+.staff-name-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.staff-name-btn:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.slot-row.is-leave .staff-name-btn,
+.slot-row.is-camp .staff-name-btn,
+.slot-row.is-moved .staff-name-btn {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.planned-range-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.planned-range-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.planned-range-block .text-input {
+  width: auto;
+  padding: 4px 8px;
+  font-size: 12.5px;
+}
+
 @media (max-width: 720px) {
   .planned-controls {
     grid-template-columns: 1fr;

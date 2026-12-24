@@ -95,6 +95,10 @@
             <p class="section-hint no-print">Toggle <strong>On Leave</strong> to auto-replace, or <strong>drag &#8942;&#8942;</strong> to move/rearrange staff between centres.</p>
           </div>
           <div class="section-header-actions no-print">
+            <div class="view-switcher" id="viewSwitcher" role="tablist" aria-label="Dashboard View">
+              <button type="button" class="view-tab active" data-view="centres">Centre View</button>
+              <button type="button" class="view-tab" data-view="calendar">&#128197; Calendar View</button>
+            </div>
             <button type="button" id="resetDayBtn" class="btn btn-ghost btn-sm">Reset Day to Default</button>
           </div>
         </div>
@@ -133,6 +137,21 @@
 
         <div id="centresGrid" class="centres-grid">
           <!-- Populated by app.js -->
+        </div>
+
+        <div id="mainCalendarView" class="main-calendar-view hidden no-print">
+          <div class="main-cal-header">
+            <div class="calendar-nav">
+              <button type="button" id="mainCalPrevBtn" class="btn btn-secondary btn-sm">&lsaquo; Prev</button>
+              <strong id="mainCalMonthLabel" class="calendar-month-title"></strong>
+              <button type="button" id="mainCalNextBtn" class="btn btn-secondary btn-sm">Next &rsaquo;</button>
+            </div>
+            <span class="section-hint">Click any date to open that day&rsquo;s schedule &amp; replacements.</span>
+          </div>
+          <div class="calendar-weekdays">
+            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+          </div>
+          <div id="mainCalendarGrid" class="main-calendar-grid"></div>
         </div>
       </section>
 
@@ -289,6 +308,14 @@
               <select id="plannedToTime" class="select-input leave-time-select hidden"></select>
             </div>
           </div>
+        </div>
+
+        <div class="planned-range-block">
+          <span class="planned-range-label">Quick Block Range:</span>
+          <input type="date" id="plannedBlockFrom" class="text-input" aria-label="Block leave from date" />
+          <span class="leave-time-sep">to</span>
+          <input type="date" id="plannedBlockTo" class="text-input" aria-label="Block leave to date" />
+          <button type="button" id="plannedBlockRangeBtn" class="btn btn-secondary btn-sm">Block Dates</button>
         </div>
 
         <div class="calendar-nav">
