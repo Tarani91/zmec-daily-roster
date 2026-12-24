@@ -2849,6 +2849,39 @@
   });
 
   // Initial Render + Cloud Sync
+  document.querySelectorAll('.dropdown .dropdown-toggle').forEach((toggleBtn) => {
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const parent = toggleBtn.closest('.dropdown');
+      const wasOpen = parent.classList.contains('open');
+      document.querySelectorAll('.dropdown.open').forEach((d) => d.classList.remove('open'));
+      if (!wasOpen) parent.classList.add('open');
+    });
+  });
+
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.dropdown.open').forEach((d) => d.classList.remove('open'));
+  });
+
+  document.querySelectorAll('.dropdown-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('.dropdown.open').forEach((d) => d.classList.remove('open'));
+    });
+  });
+
+  const sideTabBar = document.getElementById('sideTabBar');
+  if (sideTabBar) {
+    sideTabBar.querySelectorAll('.side-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.sideTab;
+        sideTabBar.querySelectorAll('.side-tab').forEach((t) => t.classList.toggle('active', t === tab));
+        document.querySelectorAll('.side-tab-pane').forEach((pane) => {
+          pane.classList.toggle('hidden', pane.dataset.sidePane !== target);
+        });
+      });
+    });
+  }
+
   renderAll();
   initCloudSync();
 })();

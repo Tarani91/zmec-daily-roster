@@ -37,27 +37,44 @@
           <button type="button" id="pinLockBtn" class="btn btn-secondary" title="Unlock Edit Mode with Manager PIN">
             &#128274; View Only (Unlock)
           </button>
-          <button type="button" id="plannedLeaveBtn" class="btn btn-secondary">
-            <span>&#128197;</span> Planned Leave
-          </button>
-          <button type="button" id="editTimingsBtn" class="btn btn-secondary">
-            <span>&#9201;</span> Edit Timings &amp; Roster
-          </button>
-          <button type="button" id="copySummaryBtn" class="btn btn-secondary">
-            <span>&#128203;</span> Copy Summary
-          </button>
-          <button type="button" id="copyLeavesBtn" class="btn btn-secondary">
-            <span>&#128221;</span> Copy Leaves
-          </button>
-          <button type="button" id="downloadCsvBtn" class="btn btn-primary">
-            <span>&#11015;</span> Download CSV
-          </button>
-          <button type="button" id="downloadPngBtn" class="btn btn-secondary">
-            <span>&#128247;</span> Save PNG
-          </button>
-          <button type="button" id="printPdfBtn" class="btn btn-dark">
-            <span>&#128424;</span> Print / PDF
-          </button>
+
+          <div class="dropdown" id="manageDropdown">
+            <button type="button" class="btn btn-secondary dropdown-toggle" aria-expanded="false">
+              &#9881; Manage &#9662;
+            </button>
+            <div class="dropdown-menu">
+              <button type="button" id="plannedLeaveBtn" class="dropdown-item">
+                <span>&#128197;</span> Planned Leave Calendar
+              </button>
+              <button type="button" id="editTimingsBtn" class="dropdown-item">
+                <span>&#9201;</span> Edit Timings, Staff &amp; PIN
+              </button>
+            </div>
+          </div>
+
+          <div class="dropdown" id="exportDropdown">
+            <button type="button" class="btn btn-primary dropdown-toggle" aria-expanded="false">
+              &#128228; Share / Export &#9662;
+            </button>
+            <div class="dropdown-menu dropdown-menu-right">
+              <button type="button" id="copySummaryBtn" class="dropdown-item">
+                <span>&#128203;</span> Copy Summary (WhatsApp)
+              </button>
+              <button type="button" id="copyLeavesBtn" class="dropdown-item">
+                <span>&#128221;</span> Copy Leaves Report
+              </button>
+              <div class="dropdown-divider"></div>
+              <button type="button" id="downloadPngBtn" class="dropdown-item">
+                <span>&#128247;</span> Save Image (PNG)
+              </button>
+              <button type="button" id="downloadCsvBtn" class="dropdown-item">
+                <span>&#11015;</span> Download CSV (Excel)
+              </button>
+              <button type="button" id="printPdfBtn" class="dropdown-item">
+                <span>&#128424;</span> Print / Save PDF
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -128,17 +145,19 @@
             <button type="button" class="filter-tab" data-filter="support">Support Staff</button>
           </div>
 
-          <div class="designation-legend" aria-label="Designation Color Legend">
-            <span class="legend-title">Legend:</span>
-            <span class="legend-item"><span class="role-dot badge-doctor"></span> Doctor</span>
-            <span class="legend-item"><span class="role-dot badge-sr"></span> Senior Optom</span>
-            <span class="legend-item"><span class="role-dot badge-jr"></span> Jr Optom</span>
-            <span class="legend-item"><span class="role-dot badge-mlop"></span> MLOP</span>
-            <span class="legend-item"><span class="role-dot badge-head"></span> Centre Head</span>
-            <span class="legend-item"><span class="role-dot badge-ot"></span> OT</span>
-            <span class="legend-item"><span class="role-dot badge-admin"></span> Admin / OPD / Cashier / Counsellor</span>
-            <span class="legend-item"><span class="role-dot badge-support"></span> Support / Security / Driver</span>
-          </div>
+          <details class="legend-details">
+            <summary class="legend-summary">&#127912; Designation Color Legend</summary>
+            <div class="designation-legend" aria-label="Designation Color Legend">
+              <span class="legend-item"><span class="role-dot badge-doctor"></span> Doctor</span>
+              <span class="legend-item"><span class="role-dot badge-sr"></span> Senior Optom</span>
+              <span class="legend-item"><span class="role-dot badge-jr"></span> Jr Optom</span>
+              <span class="legend-item"><span class="role-dot badge-mlop"></span> MLOP</span>
+              <span class="legend-item"><span class="role-dot badge-head"></span> Centre Head</span>
+              <span class="legend-item"><span class="role-dot badge-ot"></span> OT</span>
+              <span class="legend-item"><span class="role-dot badge-admin"></span> Admin / OPD / Cashier / Counsellor</span>
+              <span class="legend-item"><span class="role-dot badge-support"></span> Support / Security / Driver</span>
+            </div>
+          </details>
         </div>
 
         <div id="centresGrid" class="centres-grid">
@@ -161,53 +180,62 @@
         </div>
       </section>
 
-      <!-- Right Column: Camps & Staff Pool -->
+      <!-- Right Column: Tabbed Panel (Camps / Staff / Activity) -->
       <aside class="side-column">
-        <!-- Camps Card -->
-        <section class="camp-card" aria-label="Camps Allocation">
-          <div class="camp-header">
-            <div>
-              <h2>Camps</h2>
-              <p class="section-hint">Select No Camps or assign 2&ndash;3 staff</p>
+        <div class="side-panel-card">
+          <div class="side-tabs no-print" id="sideTabBar" role="tablist" aria-label="Side Panel Tabs">
+            <button type="button" class="side-tab active" data-side-tab="camps">Camps</button>
+            <button type="button" class="side-tab" data-side-tab="staff">Staff Pool</button>
+            <button type="button" class="side-tab" data-side-tab="activity">
+              Activity <span class="badge badge-neutral" id="activityCountBadge">0</span>
+            </button>
+          </div>
+
+          <!-- Tab 1: Camps -->
+          <section class="side-tab-pane" data-side-pane="camps" aria-label="Camps Allocation">
+            <div class="camp-header">
+              <div>
+                <h2>Camps</h2>
+                <p class="section-hint">Select No Camps or assign 2&ndash;3 staff</p>
+              </div>
+              <label class="toggle-switch no-print" title="Toggle Camp Active">
+                <input type="checkbox" id="campToggle" />
+                <span class="toggle-slider"></span>
+              </label>
             </div>
-            <label class="toggle-switch no-print" title="Toggle Camp Active">
-              <input type="checkbox" id="campToggle" />
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
 
-          <div class="camp-mode-tabs no-print">
-            <button type="button" id="noCampBtn" class="mode-tab active">No Camps</button>
-            <button type="button" id="activeCampBtn" class="mode-tab">Camp Active (2&ndash;3)</button>
-          </div>
+            <div class="camp-mode-tabs no-print">
+              <button type="button" id="noCampBtn" class="mode-tab active">No Camps</button>
+              <button type="button" id="activeCampBtn" class="mode-tab">Camp Active (2&ndash;3)</button>
+            </div>
 
-          <div id="campBody" class="camp-body">
-            <!-- Populated by app.js -->
-          </div>
-        </section>
+            <div id="campBody" class="camp-body">
+              <!-- Populated by app.js -->
+            </div>
+          </section>
 
-        <!-- Quick Leave & Availability Board -->
-        <section class="roster-card no-print" aria-label="Staff Availability & Leave Board">
-          <div class="roster-header">
-            <h2>Staff Availability</h2>
-            <span class="badge badge-neutral">Click to toggle Leave</span>
-          </div>
-          <input type="text" id="staffSearchInput" class="text-input staff-search-input" placeholder="Search staff name..." aria-label="Search staff" />
-          <div id="staffPoolContainer" class="staff-pool">
-            <!-- Populated by app.js -->
-          </div>
-        </section>
+          <!-- Tab 2: Staff Availability -->
+          <section class="side-tab-pane hidden no-print" data-side-pane="staff" aria-label="Staff Availability & Leave Board">
+            <div class="roster-header">
+              <h2>Staff Availability</h2>
+              <span class="badge badge-neutral">Click to toggle Leave</span>
+            </div>
+            <input type="text" id="staffSearchInput" class="text-input staff-search-input" placeholder="Search staff name..." aria-label="Search staff" />
+            <div id="staffPoolContainer" class="staff-pool">
+              <!-- Populated by app.js -->
+            </div>
+          </section>
 
-        <!-- Activity / Change Log Card -->
-        <section class="roster-card no-print" aria-label="Today's Activity Log">
-          <div class="roster-header">
-            <h2>Today&rsquo;s Activity Log</h2>
-            <span class="badge badge-neutral" id="activityCountBadge">0</span>
-          </div>
-          <div id="activityLogList" class="activity-log-list">
-            <span class="section-hint">No changes recorded today.</span>
-          </div>
-        </section>
+          <!-- Tab 3: Activity / Change Log -->
+          <section class="side-tab-pane hidden no-print" data-side-pane="activity" aria-label="Today's Activity Log">
+            <div class="roster-header">
+              <h2>Today&rsquo;s Activity Log</h2>
+            </div>
+            <div id="activityLogList" class="activity-log-list">
+              <span class="section-hint">No changes recorded today.</span>
+            </div>
+          </section>
+        </div>
       </aside>
     </main>
 
