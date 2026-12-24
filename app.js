@@ -490,6 +490,11 @@
     return true;
   }
 
+  function canLockStaff(centreId) {
+    if (!currentUser || currentUser.isGuest) return false;
+    return currentUser.scopeCentre === centreId;
+  }
+
   function applyEditModeUI() {
     applyAuthAndScopeUI();
   }
@@ -801,8 +806,12 @@
     return dayState.customCentres;
   }
 
-  function toggleStaffLock(staffId) {
+  function toggleStaffLock(staffId, centreId) {
     if (!requireEditMode()) return;
+    if (!canLockStaff(centreId)) {
+      showToast('Only the respective Centre Head can lock or unlock staff in their centre');
+      return;
+    }
     const dayState = getDayState();
     const staff = getStaffById(staffId);
     const idx = dayState.lockedStaff.indexOf(staffId);
@@ -1582,14 +1591,19 @@
                 <span class="timing-pill">&#128338; ${escapeHtml(slot.timing)}</span>
               </div>
               <div class="slot-actions-group no-print">
-                <button
-                  type="button"
-                  class="lock-toggle-btn ${isLocked ? 'active' : ''}"
-                  data-staff-id="${slot.staff.id}"
-                  title="${isLocked ? 'Unlock staff so other centres can borrow without approval' : 'Lock staff (requires approval to borrow)'}"
-                >
-                  ${isLocked ? '&#128274; Locked' : '&#128275; Lock'}
-                </button>
+                ${
+                  canLockStaff(centre.id)
+                    ? `<button
+                        type="button"
+                        class="lock-toggle-btn ${isLocked ? 'active' : ''}"
+                        data-staff-id="${slot.staff.id}"
+                        data-centre-id="${centre.id}"
+                        title="${isLocked ? 'Unlock staff so other centres can borrow without approval' : 'Lock staff (requires approval to borrow)'}"
+                      >
+                        ${isLocked ? '&#128274; Locked' : '&#128275; Lock'}
+                      </button>`
+                    : ''
+                }
                 <button
                   type="button"
                   class="leave-toggle-btn ${slot.isOnLeave ? 'active' : ''}"
@@ -1627,7 +1641,7 @@
     });
 
     centresGrid.querySelectorAll('.lock-toggle-btn').forEach((btn) => {
-      btn.addEventListener('click', () => toggleStaffLock(btn.dataset.staffId));
+      btn.addEventListener('click', () => toggleStaffLock(btn.dataset.staffId, btn.dataset.centreId));
     });
 
     centresGrid.querySelectorAll('.replacement-select').forEach((sel) => {
