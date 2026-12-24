@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261224h" />
+  <link rel="stylesheet" href="styles.css?v=20261224j" />
 </head>
 <body>
   <div class="app-shell">
@@ -66,7 +66,10 @@
               </button>
               <div class="dropdown-divider"></div>
               <button type="button" id="downloadPngBtn" class="dropdown-item">
-                <span>&#128247;</span> Save Image (PNG)
+                <span>&#128247;</span> Save Day Image (PNG)
+              </button>
+              <button type="button" id="openMatrixExportBtn" class="dropdown-item">
+                <span>&#128444;</span> Multi-Day Table Image (PNG / CSV)
               </button>
               <button type="button" id="downloadCsvBtn" class="dropdown-item">
                 <span>&#11015;</span> Download CSV (Excel)
@@ -446,6 +449,60 @@
     </div>
   </div>
 
+  <!-- Modal: Multi-Day Schedule Image / Matrix Export -->
+  <div id="matrixExportModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="matrixModalTitle">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2 id="matrixModalTitle">Multi-Day Schedule Table (Image / CSV)</h2>
+          <p class="section-hint">Select dates and department to generate a clean centre-wise table image for WhatsApp.</p>
+        </div>
+        <button type="button" id="closeMatrixModalBtn" class="btn btn-icon" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="matrix-controls">
+          <div>
+            <label for="matrixFromDate">From Date</label>
+            <input type="date" id="matrixFromDate" class="text-input" />
+          </div>
+          <div>
+            <label for="matrixToDate">To Date</label>
+            <input type="date" id="matrixToDate" class="text-input" />
+          </div>
+          <div>
+            <label for="matrixRoleSelect">Department</label>
+            <select id="matrixRoleSelect" class="select-input">
+              <option value="optom">Optoms</option>
+              <option value="doctor">Doctors</option>
+              <option value="mlop">MLOPs</option>
+              <option value="admin_ot">Admin &amp; OT</option>
+              <option value="support">Support &amp; Security</option>
+              <option value="all">All Staff</option>
+            </select>
+          </div>
+          <div>
+            <label>Centres</label>
+            <div id="matrixCentreChecks" class="matrix-centre-checks">
+              <label><input type="checkbox" value="zmec_01" checked /> ZMEC 01</label>
+              <label><input type="checkbox" value="zmec_02" /> ZMEC 02</label>
+              <label><input type="checkbox" value="zmec_03" checked /> ZMEC 03</label>
+              <label><input type="checkbox" value="zmec_04" checked /> ZMEC 04</label>
+              <label><input type="checkbox" value="zmec_05" checked /> ZMEC 05</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="matrix-preview-scroll">
+          <div id="matrixPreviewSheet" class="matrix-sheet"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="downloadMatrixCsvBtn" class="btn btn-secondary">&#11015; Download CSV</button>
+        <button type="button" id="downloadMatrixPngBtn" class="btn btn-primary">&#128247; Save Table as Image (PNG)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Manager Sign-In Gate -->
   <div id="authGate" class="auth-gate hidden no-print" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
     <div class="auth-card">
@@ -473,6 +530,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="app.js?v=20261224h"></script>
+  <script src="app.js?v=20261224j"></script>
 </body>
 </html>

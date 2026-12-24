@@ -303,6 +303,16 @@
   const hrBreakdownGrid = document.getElementById('hrBreakdownGrid');
   const hrTableSubtitle = document.getElementById('hrTableSubtitle');
   const hrTableBody = document.getElementById('hrTableBody');
+  const openMatrixExportBtn = document.getElementById('openMatrixExportBtn');
+  const matrixExportModal = document.getElementById('matrixExportModal');
+  const closeMatrixModalBtn = document.getElementById('closeMatrixModalBtn');
+  const matrixFromDate = document.getElementById('matrixFromDate');
+  const matrixToDate = document.getElementById('matrixToDate');
+  const matrixRoleSelect = document.getElementById('matrixRoleSelect');
+  const matrixCentreChecks = document.getElementById('matrixCentreChecks');
+  const matrixPreviewSheet = document.getElementById('matrixPreviewSheet');
+  const downloadMatrixCsvBtn = document.getElementById('downloadMatrixCsvBtn');
+  const downloadMatrixPngBtn = document.getElementById('downloadMatrixPngBtn');
   const toastEl = document.getElementById('toast');
   const syncStatusEl = document.getElementById('syncStatus');
 
@@ -3540,5 +3550,251 @@
 
   if (hrExportCsvBtn) {
     hrExportCsvBtn.addEventListener('click', downloadHrMonthlyCsv);
+  }
+
+  // Multi-Day Schedule Matrix Export (PNG / CSV)
+  function formatDDMMYYYY(iso) {
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  function getSelectedMatrixCentres() {
+    const checked = Array.from(matrixCentreChecks.querySelectorAll('input:checked')).map((el) => el.value);
+    return BASE_CENTRES.filter((c) => checked.includes(c.id));
+  }
+
+  function buildMatrixData() {
+    const from = matrixFromDate.value || currentDate;
+    const to = matrixToDate.value || from;
+    const roleCat = matrixRoleSelect.value || 'optom';
+    const selectedCentres = getSelectedMatrixCentres();
+    const dates = getDatesInRange(from, to);
+
+    const roleLabels = {
+      optom: 'Optom',
+      doctor: 'Doctor',
+      mlop: 'MLOP',
+      admin_ot: 'Admin & OT',
+      support: 'Support & Security',
+      all: 'Full Staff',
+    };
+
+    const rows = dates.map((dateStr) => {
+      const st = allDaysState[dateStr] || {
+        leaves: [],
+        leaveDurations: {},
+        overrides: {},
+        customCentres: null,
+        camp: { enabled: false, name: '', members: [] },
+      };
+      const resolved = computeResolvedScheduleForDate(st, dateStr);
+      const centreCells = {};
+
+      selectedCentres.forEach((sc) => {
+        const rc = resolved.resolvedCentres.find((c) => c.id === sc.id);
+        if (!rc) {
+          centreCells[sc.id] = '';
+          return;
+        }
+        const names = [];
+        rc.slots.forEach((slot) => {
+          if (slot.isOnLeave || slot.isInCamp || slot.isMovedCovering) {
+            if (slot.needsReplacement && slot.replacement) {
+              if (roleCat === 'all' || slot.replacement.category === roleCat) {
+                names.push(slot.replacement.name);
+              }
+            }
+          } else {
+            if (roleCat === 'all' || slot.staff?.category === roleCat) {
+              names.push(slot.staff.name);
+            }
+          }
+        });
+        centreCells[sc.id] = names.join(', ');
+      });
+
+      const leaveNames = [];
+      const seenLeave = new Set();
+      resolved.resolvedCentres.forEach((rc) => {
+        rc.slots.forEach((slot) => {
+          if (!slot.isOnLeave || seenLeave.has(slot.staff.id)) return;
+          if (roleCat !== 'all' && slot.staff?.category !== roleCat) return;
+          seenLeave.add(slot.staff.id);
+          const info = getLeaveDurationInfo(st, slot.staff.id);
+          leaveNames.push(info.mode === 'Custom' ? `${slot.staff.name} (${info.label})` : slot.staff.name);
+        });
+      });
+
+      const campNames = (resolved.campMembers || [])
+        .map((id) => getStaffById(id))
+        .filter((s) => s && (roleCat === 'all' || s.category === roleCat))
+        .map((s) => s.name);
+
+      return {
+        dateStr,
+        displayDate: formatDDMMYYYY(dateStr),
+        centreCells,
+        leaveText: leaveNames.join(', '),
+        campText: campNames.join(', '),
+      };
+    });
+
+    return {
+      from,
+      to,
+      title: `${roleLabels[roleCat] || 'Staff'} Schedule (Centre wise)`,
+      selectedCentres,
+      rows,
+    };
+  }
+
+  function computeResolvedScheduleForDate(dayState, dateStr) {
+    const prevDate = currentDate;
+    currentDate = dateStr;
+    const res = computeResolvedSchedule(dayState);
+    currentDate = prevDate;
+    return res;
+  }
+
+  function renderMatrixPreview() {
+    const data = buildMatrixData();
+    const thCentres = data.selectedCentres.map((c) => `<th>${escapeHtml(c.name)}</th>`).join('');
+    const bodyHtml =
+      data.rows.length === 0
+        ? `<tr><td colspan="${data.selectedCentres.length + 3}" style="text-align:center;">Select a valid date range.</td></tr>`
+        : data.rows
+            .map((r) => {
+              const cells = data.selectedCentres
+                .map((c) => `<td>${escapeHtml(r.centreCells[c.id] || '')}</td>`)
+                .join('');
+              return `
+                <tr>
+                  <td class="matrix-date-col">${r.displayDate}</td>
+                  ${cells}
+                  <td class="matrix-leave-col">${escapeHtml(r.leaveText)}</td>
+                  <td class="matrix-camp-col">${escapeHtml(r.campText)}</td>
+                </tr>
+              `;
+            })
+            .join('');
+
+    matrixPreviewSheet.innerHTML = `
+      <div class="matrix-sheet-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img src="ZMEC Logo.png" alt="ZMEC Logo" style="height:34px;width:auto;" />
+          <div>
+            <div class="matrix-sheet-title">${escapeHtml(data.title)}</div>
+            <div class="matrix-sheet-sub">${formatDDMMYYYY(data.from)} to ${formatDDMMYYYY(data.to)}</div>
+          </div>
+        </div>
+      </div>
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            ${thCentres}
+            <th>Leave</th>
+            <th>CAMP</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${bodyHtml}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function openMatrixModal() {
+    const wk = getWeekRangeISO(currentDate);
+    if (!matrixFromDate.value) matrixFromDate.value = wk.from;
+    if (!matrixToDate.value) {
+      // Default Mon - Sat (6 days like their Excel sheet)
+      matrixToDate.value = shiftDateISO(wk.from, 5);
+    }
+    if (currentUser && currentUser.scopeCategory !== 'all') {
+      matrixRoleSelect.value = currentUser.scopeCategory;
+      matrixRoleSelect.disabled = true;
+    } else {
+      matrixRoleSelect.disabled = false;
+    }
+    renderMatrixPreview();
+    matrixExportModal.classList.remove('hidden');
+  }
+
+  function closeMatrixModal() {
+    matrixExportModal.classList.add('hidden');
+  }
+
+  if (openMatrixExportBtn) openMatrixExportBtn.addEventListener('click', openMatrixModal);
+  if (closeMatrixModalBtn) closeMatrixModalBtn.addEventListener('click', closeMatrixModal);
+  if (matrixExportModal) {
+    matrixExportModal.addEventListener('click', (e) => {
+      if (e.target === matrixExportModal) closeMatrixModal();
+    });
+  }
+  if (matrixFromDate) matrixFromDate.addEventListener('change', renderMatrixPreview);
+  if (matrixToDate) matrixToDate.addEventListener('change', renderMatrixPreview);
+  if (matrixRoleSelect) matrixRoleSelect.addEventListener('change', renderMatrixPreview);
+  if (matrixCentreChecks) {
+    matrixCentreChecks.querySelectorAll('input').forEach((cb) => {
+      cb.addEventListener('change', renderMatrixPreview);
+    });
+  }
+
+  if (downloadMatrixPngBtn) {
+    downloadMatrixPngBtn.addEventListener('click', async () => {
+      if (typeof window.html2canvas !== 'function') {
+        showToast('Image export library is still loading.');
+        return;
+      }
+      showToast('Generating table image...');
+      try {
+        const canvas = await window.html2canvas(matrixPreviewSheet, {
+          scale: 2,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+        });
+        const url = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ZMEC_Schedule_${matrixFromDate.value}_to_${matrixToDate.value}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast('Saved multi-day schedule image!');
+      } catch (err) {
+        console.error('Matrix PNG error:', err);
+        showToast('Could not generate image.');
+      }
+    });
+  }
+
+  if (downloadMatrixCsvBtn) {
+    downloadMatrixCsvBtn.addEventListener('click', () => {
+      const data = buildMatrixData();
+      const header = ['Date', ...data.selectedCentres.map((c) => c.name), 'Leave', 'CAMP'];
+      const csvRows = [header];
+      data.rows.forEach((r) => {
+        csvRows.push([
+          r.displayDate,
+          ...data.selectedCentres.map((c) => r.centreCells[c.id] || ''),
+          r.leaveText,
+          r.campText,
+        ]);
+      });
+      const csvContent =
+        '\uFEFF' +
+        csvRows.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ZMEC_Schedule_${data.from}_to_${data.to}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Downloaded multi-day CSV!');
+    });
   }
 })();
