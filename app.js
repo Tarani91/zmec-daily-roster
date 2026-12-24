@@ -1419,8 +1419,7 @@
               <div class="staff-identity">
                 <div class="staff-name-line">
                   <span class="drag-handle no-print" title="Drag to move or rearrange">&#8942;&#8942;</span>
-                  <span class="staff-avatar ${getRoleBadgeClass(slot.staff.role)}" data-role="${escapeHtml(slot.staff.role)}" title="${escapeHtml(slot.staff.role)}">${getInitials(slot.staff.name)}</span>
-                  <button type="button" class="staff-name-btn" data-staff-id="${slot.staff.id}" title="Click to open ${escapeHtml(slot.staff.name)}'s Leave Calendar">${slot.staff.name}</button>
+                  <button type="button" class="staff-name-btn" data-staff-id="${slot.staff.id}" title="${escapeHtml(slot.staff.role)} — Click to open Leave Calendar">${slot.staff.name}</button>
                   ${statusBadge}
                 </div>
                 <span class="timing-pill">&#128338; ${escapeHtml(slot.timing)}</span>
