@@ -34,8 +34,8 @@
         </div>
 
         <div class="action-buttons">
-          <button type="button" id="pinLockBtn" class="btn btn-secondary" title="Unlock Edit Mode with Manager PIN">
-            &#128274; View Only (Unlock)
+          <button type="button" id="userProfileBtn" class="btn btn-secondary" title="Switch User or Sign Out">
+            &#128100; Sign In
           </button>
 
           <div class="dropdown" id="manageDropdown">
@@ -388,6 +388,27 @@
         <span class="section-hint">Changes sync live to all users and update the daily schedule automatically.</span>
         <button type="button" id="donePlannedLeaveBtn" class="btn btn-primary">Done</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Manager Sign-In Gate -->
+  <div id="authGate" class="auth-gate hidden no-print" role="dialog" aria-modal="true" aria-labelledby="authGateTitle">
+    <div class="auth-card">
+      <img src="ZMEC Logo.png" alt="ZMEC Logo" class="auth-logo" />
+      <h2 id="authGateTitle">ZMEC Daily Roster Sign In</h2>
+      <p class="section-hint">Select your account and enter your PIN to access your schedule.</p>
+      <form id="authForm" class="auth-form">
+        <div>
+          <label for="authUserSelect">Manager / User ID</label>
+          <select id="authUserSelect" class="select-input"></select>
+        </div>
+        <div>
+          <label for="authPinInput">PIN</label>
+          <input type="password" id="authPinInput" class="text-input" placeholder="Enter PIN (default: 1234)" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Sign In</button>
+        <p id="authErrorMsg" class="auth-error hidden"></p>
+      </form>
     </div>
   </div>
 

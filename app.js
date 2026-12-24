@@ -4,13 +4,24 @@
   const STORAGE_KEY_DAYS = 'zmec_schedule_days_v3';
   const STORAGE_KEY_TIMINGS = 'zmec_custom_timings_v3';
   const STORAGE_KEY_ROSTER = 'zmec_custom_roster_v1';
-  const STORAGE_KEY_PIN = 'zmec_manager_pin_v1';
-  const SESSION_UNLOCK_KEY = 'zmec_edit_unlocked_v1';
+  const STORAGE_KEY_ACCOUNTS = 'zmec_manager_accounts_v1';
+  const SESSION_USER_KEY = 'zmec_current_user_v1';
   const SUPABASE_URL = 'https://ecezuzjyrscnphsqbgoe.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_wp0pscFh6wfb_UZJ83JYCw_5OQD0TEs';
   const TIMINGS_ROW_KEY = '__custom_timings__';
   const ROSTER_ROW_KEY = '__custom_roster__';
-  const PIN_ROW_KEY = '__manager_pin__';
+  const ACCOUNTS_ROW_KEY = '__manager_accounts__';
+
+  const DEFAULT_ACCOUNTS = [
+    { id: 'vidhya', name: 'Vidhya', label: 'ZMEC 01 Centre Head', scopeCentre: 'zmec_01', scopeCategory: 'all', isAdmin: false, pin: '1234' },
+    { id: 'sonali', name: 'Sonali', label: 'ZMEC 02 Centre Head', scopeCentre: 'zmec_02', scopeCategory: 'all', isAdmin: false, pin: '1234' },
+    { id: 'shanthala', name: 'Shanthala', label: 'ZMEC 03 Centre Head', scopeCentre: 'zmec_03', scopeCategory: 'all', isAdmin: false, pin: '1234' },
+    { id: 'reena', name: 'Reena', label: 'ZMEC 04 Centre Head', scopeCentre: 'zmec_04', scopeCategory: 'all', isAdmin: false, pin: '1234' },
+    { id: 'sudha', name: 'Sudha', label: 'ZMEC 05 Centre Head', scopeCentre: 'zmec_05', scopeCategory: 'all', isAdmin: false, pin: '1234' },
+    { id: 'deepa', name: 'Deepa', label: 'Optoms Lead', scopeCentre: 'all', scopeCategory: 'optom', isAdmin: false, pin: '1234' },
+    { id: 'leena', name: 'Leena', label: 'All Access', scopeCentre: 'all', scopeCategory: 'all', isAdmin: true, pin: '1234' },
+    { id: 'sharmila', name: 'Sharmila (HR)', label: 'HR · All Access', scopeCentre: 'all', scopeCategory: 'all', isAdmin: true, pin: '1234' },
+  ];
 
   const supabaseClient =
     window.supabase && typeof window.supabase.createClient === 'function'
@@ -203,12 +214,18 @@
   let staffSearchQuery = '';
   let customTimings = loadCustomTimings();
   let allDaysState = loadDaysState();
-  let managerPin = loadManagerPin();
-  let isEditUnlocked = sessionStorage.getItem(SESSION_UNLOCK_KEY) === 'true';
+  let managerAccounts = loadManagerAccounts();
+  let currentUser = loadSessionUser();
+  let isEditUnlocked = Boolean(currentUser);
   let { roster: STAFF_ROSTER, centres: BASE_CENTRES } = loadCustomRoster();
 
   // DOM References
-  const pinLockBtn = document.getElementById('pinLockBtn');
+  const userProfileBtn = document.getElementById('userProfileBtn');
+  const authGate = document.getElementById('authGate');
+  const authForm = document.getElementById('authForm');
+  const authUserSelect = document.getElementById('authUserSelect');
+  const authPinInput = document.getElementById('authPinInput');
+  const authErrorMsg = document.getElementById('authErrorMsg');
   const downloadPngBtn = document.getElementById('downloadPngBtn');
   const activityLogList = document.getElementById('activityLogList');
   const activityCountBadge = document.getElementById('activityCountBadge');
@@ -361,18 +378,95 @@
     return customTimings[slot.slotId] ?? slot.timing;
   }
 
-  function loadManagerPin() {
+  function loadManagerAccounts() {
     try {
-      return localStorage.getItem(STORAGE_KEY_PIN) || '1234';
+      const raw = localStorage.getItem(STORAGE_KEY_ACCOUNTS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
     } catch {
-      return '1234';
+      // fallback
+    }
+    return DEFAULT_ACCOUNTS.map((a) => ({ ...a }));
+  }
+
+  function saveManagerAccounts() {
+    localStorage.setItem(STORAGE_KEY_ACCOUNTS, JSON.stringify(managerAccounts));
+    pushToCloud(ACCOUNTS_ROW_KEY, managerAccounts);
+  }
+
+  function loadSessionUser() {
+    try {
+      const userId = sessionStorage.getItem(SESSION_USER_KEY);
+      if (!userId) return null;
+      return managerAccounts.find((a) => a.id === userId) || null;
+    } catch {
+      return null;
     }
   }
 
-  function saveManagerPin(newPin) {
-    managerPin = newPin;
-    localStorage.setItem(STORAGE_KEY_PIN, newPin);
-    pushToCloud(PIN_ROW_KEY, { pin: newPin });
+  function populateAuthSelect() {
+    if (!authUserSelect) return;
+    authUserSelect.innerHTML = managerAccounts
+      .map((a) => `<option value="${a.id}">${a.name} — ${a.label}</option>`)
+      .join('');
+  }
+
+  function applyAuthAndScopeUI() {
+    isEditUnlocked = Boolean(currentUser);
+    document.body.classList.toggle('auth-locked', !currentUser);
+    document.body.classList.toggle('view-only', !currentUser);
+    if (authGate) {
+      authGate.classList.toggle('hidden', Boolean(currentUser));
+    }
+    if (!currentUser) {
+      populateAuthSelect();
+      if (userProfileBtn) userProfileBtn.innerHTML = '&#128100; Sign In';
+      return;
+    }
+
+    if (userProfileBtn) {
+      userProfileBtn.innerHTML = `&#128100; ${escapeHtml(currentUser.name)} &middot; Sign Out`;
+    }
+
+    // Enforce centre & department scope
+    if (currentUser.scopeCentre !== 'all') {
+      activeCentreFilter = currentUser.scopeCentre;
+    }
+    if (currentUser.scopeCategory !== 'all') {
+      activeFilter = currentUser.scopeCategory;
+    }
+
+    centreFilterBar.querySelectorAll('.filter-tab').forEach((tab) => {
+      const c = tab.dataset.centre;
+      const allowed = currentUser.scopeCentre === 'all' || c === currentUser.scopeCentre;
+      tab.style.display = allowed ? '' : 'none';
+      tab.classList.toggle('active', c === activeCentreFilter);
+    });
+
+    roleFilterBar.querySelectorAll('.filter-tab').forEach((tab) => {
+      const f = tab.dataset.filter;
+      const allowed = currentUser.scopeCategory === 'all' || f === currentUser.scopeCategory;
+      tab.style.display = allowed ? '' : 'none';
+      tab.classList.toggle('active', f === activeFilter);
+    });
+
+    // Lock Camps tab for single-department Optom-only view if desired, or allow viewing
+    const manageStaffTab = rosterModalTabs?.querySelector('[data-tab="staff"]');
+    if (manageStaffTab) {
+      manageStaffTab.style.display = currentUser.isAdmin ? '' : 'none';
+    }
+  }
+
+  function applyEditModeUI() {
+    applyAuthAndScopeUI();
+  }
+
+  function requireEditMode() {
+    if (currentUser) return true;
+    showToast('Please sign in first');
+    return false;
   }
 
   function loadCustomRoster() {
@@ -408,22 +502,6 @@
     if (role.includes('MLOP')) return 'mlop';
     if (role === 'Support Staff' || role === 'Security' || role === 'Driver') return 'support';
     return 'admin_ot';
-  }
-
-  function applyEditModeUI() {
-    document.body.classList.toggle('view-only', !isEditUnlocked);
-    if (pinLockBtn) {
-      pinLockBtn.classList.toggle('pin-unlocked', isEditUnlocked);
-      pinLockBtn.innerHTML = isEditUnlocked
-        ? '&#128275; Edit Mode (Lock)'
-        : '&#128274; View Only (Unlock)';
-    }
-  }
-
-  function requireEditMode() {
-    if (isEditUnlocked) return true;
-    showToast('View-Only Mode: Click "View Only (Unlock)" and enter Manager PIN');
-    return false;
   }
 
   function loadCustomTimings() {
@@ -518,10 +596,15 @@
               BASE_CENTRES = row.data.centres;
               localStorage.setItem(STORAGE_KEY_ROSTER, JSON.stringify(row.data));
             }
-          } else if (row.date_key === PIN_ROW_KEY) {
-            if (row.data?.pin) {
-              managerPin = String(row.data.pin);
-              localStorage.setItem(STORAGE_KEY_PIN, managerPin);
+          } else if (row.date_key === ACCOUNTS_ROW_KEY) {
+            if (Array.isArray(row.data) && row.data.length > 0) {
+              managerAccounts = row.data;
+              localStorage.setItem(STORAGE_KEY_ACCOUNTS, JSON.stringify(managerAccounts));
+              if (currentUser) {
+                currentUser = managerAccounts.find((a) => a.id === currentUser.id) || currentUser;
+              } else {
+                populateAuthSelect();
+              }
             }
           } else {
             allDaysState[row.date_key] = row.data || {};
@@ -542,7 +625,7 @@
           (payload) => {
             if (payload.eventType === 'DELETE') {
               const oldKey = payload.old?.date_key;
-              if (oldKey && oldKey !== TIMINGS_ROW_KEY && oldKey !== ROSTER_ROW_KEY && oldKey !== PIN_ROW_KEY) {
+              if (oldKey && oldKey !== TIMINGS_ROW_KEY && oldKey !== ROSTER_ROW_KEY && oldKey !== ACCOUNTS_ROW_KEY) {
                 delete allDaysState[oldKey];
                 localStorage.setItem(STORAGE_KEY_DAYS, JSON.stringify(allDaysState));
                 renderAll();
@@ -560,10 +643,10 @@
                 BASE_CENTRES = row.data.centres;
                 localStorage.setItem(STORAGE_KEY_ROSTER, JSON.stringify(row.data));
               }
-            } else if (row.date_key === PIN_ROW_KEY) {
-              if (row.data?.pin) {
-                managerPin = String(row.data.pin);
-                localStorage.setItem(STORAGE_KEY_PIN, managerPin);
+            } else if (row.date_key === ACCOUNTS_ROW_KEY) {
+              if (Array.isArray(row.data) && row.data.length > 0) {
+                managerAccounts = row.data;
+                localStorage.setItem(STORAGE_KEY_ACCOUNTS, JSON.stringify(managerAccounts));
               }
             } else {
               allDaysState[row.date_key] = row.data || {};
@@ -609,7 +692,8 @@
       hour: '2-digit',
       minute: '2-digit',
     });
-    state.activityLog.unshift({ time, text: message });
+    const actor = currentUser ? `[${currentUser.name}] ` : '';
+    state.activityLog.unshift({ time, text: `${actor}${message}` });
     if (state.activityLog.length > 30) {
       state.activityLog.length = 30;
     }
@@ -937,11 +1021,17 @@
   }
 
   function matchesFilter(staff) {
+    if (currentUser && currentUser.scopeCategory !== 'all') {
+      if (staff?.category !== currentUser.scopeCategory) return false;
+    }
     if (activeFilter === 'all') return true;
     return staff?.category === activeFilter;
   }
 
   function matchesCentre(centreId) {
+    if (currentUser && currentUser.scopeCentre !== 'all') {
+      return centreId === currentUser.scopeCentre;
+    }
     if (activeCentreFilter === 'all') return true;
     return centreId === activeCentreFilter;
   }
@@ -1638,10 +1728,19 @@
     const query = staffSearchQuery.trim().toLowerCase();
     staffPoolContainer.innerHTML = '';
 
+    const dayCentres = getCentresForDay(dayState);
+    const allowedStaffIds = new Set();
+    if (currentUser && currentUser.scopeCentre !== 'all') {
+      const cObj = dayCentres.find((c) => c.id === currentUser.scopeCentre);
+      if (cObj) cObj.slots.forEach((sl) => allowedStaffIds.add(sl.staffId));
+    }
+
     groups.forEach((g) => {
+      if (currentUser && currentUser.scopeCategory !== 'all' && g.cat !== currentUser.scopeCategory) return;
       const members = STAFF_ROSTER.filter(
         (s) =>
           s.category === g.cat &&
+          (allowedStaffIds.size === 0 || allowedStaffIds.has(s.id)) &&
           (!query || s.name.toLowerCase().includes(query) || s.role.toLowerCase().includes(query))
       );
       if (members.length === 0) return;
@@ -2221,6 +2320,20 @@
   }
 
   function openLeavesModal() {
+    if (currentUser) {
+      if (currentUser.scopeCentre !== 'all') {
+        leavesCentreFilter.value = currentUser.scopeCentre;
+        leavesCentreFilter.disabled = true;
+      } else {
+        leavesCentreFilter.disabled = false;
+      }
+      if (currentUser.scopeCategory !== 'all') {
+        leavesRoleFilter.value = currentUser.scopeCategory;
+        leavesRoleFilter.disabled = true;
+      } else {
+        leavesRoleFilter.disabled = false;
+      }
+    }
     const wk = getWeekRangeISO(currentDate);
     if (!leavesFromDate.value) leavesFromDate.value = wk.from;
     if (!leavesToDate.value) leavesToDate.value = wk.to;
@@ -2260,25 +2373,34 @@
   let plannedCalMonth = Number(currentDate.split('-')[1]) - 1; // 0-indexed
 
   function populatePlannedControls() {
-    if (plannedStaffSelect.options.length === 0) {
-      const groups = [
-        { label: 'Doctors', cat: 'doctor' },
-        { label: 'Optoms', cat: 'optom' },
-        { label: 'MLOPs', cat: 'mlop' },
-        { label: 'Admin, Centre Heads & OT', cat: 'admin_ot' },
-        { label: 'Support Staff, Security & Driver', cat: 'support' },
-      ];
-      let html = '';
-      groups.forEach((g) => {
-        const list = STAFF_ROSTER.filter((s) => s.category === g.cat);
-        html += `<optgroup label="${g.label}">`;
-        list.forEach((s) => {
-          html += `<option value="${s.id}">${s.name} (${s.role})</option>`;
-        });
-        html += `</optgroup>`;
-      });
-      plannedStaffSelect.innerHTML = html;
+    const dayCentres = getCentresForDay(getDayState());
+    const allowedIds = new Set();
+    if (currentUser && currentUser.scopeCentre !== 'all') {
+      const cObj = dayCentres.find((c) => c.id === currentUser.scopeCentre);
+      if (cObj) cObj.slots.forEach((sl) => allowedIds.add(sl.staffId));
     }
+
+    const groups = [
+      { label: 'Doctors', cat: 'doctor' },
+      { label: 'Optoms', cat: 'optom' },
+      { label: 'MLOPs', cat: 'mlop' },
+      { label: 'Admin, Centre Heads & OT', cat: 'admin_ot' },
+      { label: 'Support Staff, Security & Driver', cat: 'support' },
+    ];
+    let html = '';
+    groups.forEach((g) => {
+      if (currentUser && currentUser.scopeCategory !== 'all' && g.cat !== currentUser.scopeCategory) return;
+      const list = STAFF_ROSTER.filter(
+        (s) => s.category === g.cat && (allowedIds.size === 0 || allowedIds.has(s.id))
+      );
+      if (list.length === 0) return;
+      html += `<optgroup label="${g.label}">`;
+      list.forEach((s) => {
+        html += `<option value="${s.id}">${s.name} (${s.role})</option>`;
+      });
+      html += `</optgroup>`;
+    });
+    plannedStaffSelect.innerHTML = html;
 
     if (plannedFromTime.options.length === 0) {
       plannedFromTime.innerHTML = buildTimeSelectOptions('10:00 AM');
@@ -2435,13 +2557,19 @@
     if (activeRosterTab === 'timings') {
       const dayCentres = getCentresForDay(getDayState());
       dayCentres.forEach((centre) => {
+        if (!matchesCentre(centre.id)) return;
+        const visibleSlots = centre.slots.filter((sl) => {
+          const st = getStaffById(sl.staffId);
+          return st && matchesFilter(st);
+        });
+        if (visibleSlots.length === 0) return;
+
         const group = document.createElement('div');
         group.className = 'timing-edit-group';
         group.innerHTML = `<h3>${centre.name}</h3>`;
 
-        centre.slots.forEach((slot) => {
+        visibleSlots.forEach((slot) => {
           const staff = getStaffById(slot.staffId);
-          if (!staff) return;
           const row = document.createElement('div');
           row.className = 'timing-edit-row';
           row.innerHTML = `
@@ -2576,29 +2704,48 @@
     }
 
     if (activeRosterTab === 'pin') {
+      const editableAccounts = currentUser?.isAdmin
+        ? managerAccounts
+        : managerAccounts.filter((a) => a.id === currentUser?.id);
+
+      const rowsHtml = editableAccounts
+        .map(
+          (acc) => `
+          <div class="timing-edit-row">
+            <label for="pin_${acc.id}"><strong>${escapeHtml(acc.name)}</strong> <span class="badge badge-neutral">${escapeHtml(acc.label)}</span></label>
+            <input type="text" id="pin_${acc.id}" class="text-input manager-pin-input" data-account-id="${acc.id}" value="${escapeHtml(acc.pin)}" maxlength="8" placeholder="4+ digit PIN" />
+          </div>`
+        )
+        .join('');
+
       modalBody.innerHTML = `
         <div class="timing-edit-group">
-          <h3>Change Manager PIN</h3>
+          <h3>${currentUser?.isAdmin ? 'Manage All User PINs' : 'Change Your PIN'}</h3>
           <p class="section-hint" style="margin-bottom:10px;">
-            Current PIN protects editing (leaves, replacements, drag &amp; drop, camps). Default PIN is <strong>1234</strong>.
+            Default PIN for all accounts is <strong>1234</strong>. Update below and click Save PINs.
           </p>
-          <div class="timing-edit-row">
-            <label for="newManagerPinInput"><strong>New 4-Digit PIN</strong></label>
-            <input type="password" id="newManagerPinInput" class="text-input" maxlength="8" placeholder="Enter new PIN (e.g. 4321)" />
-          </div>
-          <div style="margin-top:10px;">
-            <button type="button" id="updatePinSaveBtn" class="btn btn-primary btn-sm">Update PIN</button>
+          ${rowsHtml}
+          <div style="margin-top:12px;">
+            <button type="button" id="updatePinSaveBtn" class="btn btn-primary btn-sm">Save PINs</button>
           </div>
         </div>
       `;
       document.getElementById('updatePinSaveBtn').addEventListener('click', () => {
-        const val = document.getElementById('newManagerPinInput').value.trim();
-        if (val.length < 4) {
-          showToast('PIN must be at least 4 characters');
+        let valid = true;
+        modalBody.querySelectorAll('.manager-pin-input').forEach((inp) => {
+          const val = inp.value.trim();
+          if (val.length < 4) valid = false;
+        });
+        if (!valid) {
+          showToast('Every PIN must be at least 4 characters');
           return;
         }
-        saveManagerPin(val);
-        showToast('Manager PIN updated and synced!');
+        modalBody.querySelectorAll('.manager-pin-input').forEach((inp) => {
+          const acc = managerAccounts.find((a) => a.id === inp.dataset.accountId);
+          if (acc) acc.pin = inp.value.trim();
+        });
+        saveManagerAccounts();
+        showToast('Manager PINs updated and synced!');
       });
     }
   }
@@ -2677,24 +2824,33 @@
   downloadPngBtn.addEventListener('click', downloadPNG);
   printPdfBtn.addEventListener('click', () => window.print());
 
-  pinLockBtn.addEventListener('click', () => {
-    if (isEditUnlocked) {
-      isEditUnlocked = false;
-      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
-      applyEditModeUI();
-      showToast('Switched to View-Only Mode');
+  userProfileBtn.addEventListener('click', () => {
+    currentUser = null;
+    sessionStorage.removeItem(SESSION_USER_KEY);
+    activeCentreFilter = 'all';
+    activeFilter = 'all';
+    authPinInput.value = '';
+    authErrorMsg.classList.add('hidden');
+    applyAuthAndScopeUI();
+  });
+
+  authForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const userId = authUserSelect.value;
+    const pin = authPinInput.value.trim();
+    const account = managerAccounts.find((a) => a.id === userId);
+    if (!account || account.pin !== pin) {
+      authErrorMsg.textContent = 'Incorrect PIN. Please try again.';
+      authErrorMsg.classList.remove('hidden');
       return;
     }
-    const entered = window.prompt('Enter Manager PIN to unlock editing (Default: 1234):');
-    if (entered === null) return;
-    if (entered.trim() === managerPin) {
-      isEditUnlocked = true;
-      sessionStorage.setItem(SESSION_UNLOCK_KEY, 'true');
-      applyEditModeUI();
-      showToast('Edit Mode unlocked!');
-    } else {
-      showToast('Incorrect PIN');
-    }
+    authErrorMsg.classList.add('hidden');
+    currentUser = account;
+    sessionStorage.setItem(SESSION_USER_KEY, account.id);
+    authPinInput.value = '';
+    applyAuthAndScopeUI();
+    renderAll();
+    showToast(`Signed in as ${account.name} (${account.label})`);
   });
 
   rosterModalTabs.querySelectorAll('.filter-tab').forEach((tab) => {

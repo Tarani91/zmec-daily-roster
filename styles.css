@@ -1659,6 +1659,74 @@ body.view-only .camp-form select {
   display: none;
 }
 
+/* Auth Gate & User Pill */
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 300;
+}
+
+.auth-gate.hidden {
+  display: none;
+}
+
+.auth-card {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 28px 26px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  text-align: center;
+}
+
+.auth-logo {
+  height: 54px;
+  width: auto;
+  margin-bottom: 12px;
+}
+
+.auth-card h2 {
+  font-size: 19px;
+  margin-bottom: 4px;
+}
+
+.auth-form {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.auth-form label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.auth-error {
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.auth-error.hidden {
+  display: none;
+}
+
+body.auth-locked .app-shell {
+  display: none;
+}
+
 @media (max-width: 720px) {
   .planned-controls,
   .staff-manager-form,
