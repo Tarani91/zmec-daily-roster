@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261224" />
 </head>
 <body>
   <div class="app-shell">
@@ -407,9 +407,9 @@
           <input type="password" id="authPinInput" class="text-input" placeholder="Enter PIN (default: 1234)" autocomplete="current-password" required />
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Sign In</button>
-        <button type="button" id="guestLoginBtn" class="btn btn-secondary" style="width:100%;justify-content:center;">&#128065; Continue as Guest (View Only)</button>
         <p id="authErrorMsg" class="auth-error hidden"></p>
       </form>
+      <button type="button" id="guestLoginBtn" class="btn btn-secondary" style="width:100%;justify-content:center;margin-top:10px;">&#128065; Continue as Guest (View Only)</button>
     </div>
   </div>
 
@@ -418,6 +418,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=20261224"></script>
 </body>
 </html>
