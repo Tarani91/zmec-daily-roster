@@ -34,6 +34,9 @@
         </div>
 
         <div class="action-buttons">
+          <button type="button" id="pinLockBtn" class="btn btn-secondary" title="Unlock Edit Mode with Manager PIN">
+            &#128274; View Only (Unlock)
+          </button>
           <button type="button" id="plannedLeaveBtn" class="btn btn-secondary">
             <span>&#128197;</span> Planned Leave
           </button>
@@ -48,6 +51,9 @@
           </button>
           <button type="button" id="downloadCsvBtn" class="btn btn-primary">
             <span>&#11015;</span> Download CSV
+          </button>
+          <button type="button" id="downloadPngBtn" class="btn btn-secondary">
+            <span>&#128247;</span> Save PNG
           </button>
           <button type="button" id="printPdfBtn" class="btn btn-dark">
             <span>&#128424;</span> Print / PDF
@@ -191,6 +197,17 @@
             <!-- Populated by app.js -->
           </div>
         </section>
+
+        <!-- Activity / Change Log Card -->
+        <section class="roster-card no-print" aria-label="Today's Activity Log">
+          <div class="roster-header">
+            <h2>Today&rsquo;s Activity Log</h2>
+            <span class="badge badge-neutral" id="activityCountBadge">0</span>
+          </div>
+          <div id="activityLogList" class="activity-log-list">
+            <span class="section-hint">No changes recorded today.</span>
+          </div>
+        </section>
       </aside>
     </main>
 
@@ -202,13 +219,18 @@
 
   <!-- Modal: Edit Timings & Default Roster -->
   <div id="timingsModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <div>
-          <h2 id="modalTitle">Edit Timings &amp; Default Roster</h2>
-          <p class="section-hint">Update shift timings for each centre slot. Changes save automatically.</p>
+          <h2 id="modalTitle">Edit Timings, Staff &amp; PIN</h2>
+          <p class="section-hint">Update shift timings, add/transfer/remove staff, or change the Manager PIN.</p>
         </div>
         <button type="button" id="closeModalBtn" class="btn btn-icon" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-tabs" id="rosterModalTabs">
+        <button type="button" class="filter-tab active" data-tab="timings">Shift Timings</button>
+        <button type="button" class="filter-tab" data-tab="staff">Manage Staff</button>
+        <button type="button" class="filter-tab" data-tab="pin">Manager PIN</button>
       </div>
       <div id="modalBody" class="modal-body">
         <!-- Populated by app.js -->
@@ -344,6 +366,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="app.js"></script>
 </body>

@@ -3,16 +3,21 @@
 
   const STORAGE_KEY_DAYS = 'zmec_schedule_days_v3';
   const STORAGE_KEY_TIMINGS = 'zmec_custom_timings_v3';
+  const STORAGE_KEY_ROSTER = 'zmec_custom_roster_v1';
+  const STORAGE_KEY_PIN = 'zmec_manager_pin_v1';
+  const SESSION_UNLOCK_KEY = 'zmec_edit_unlocked_v1';
   const SUPABASE_URL = 'https://ecezuzjyrscnphsqbgoe.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_wp0pscFh6wfb_UZJ83JYCw_5OQD0TEs';
   const TIMINGS_ROW_KEY = '__custom_timings__';
+  const ROSTER_ROW_KEY = '__custom_roster__';
+  const PIN_ROW_KEY = '__manager_pin__';
 
   const supabaseClient =
     window.supabase && typeof window.supabase.createClient === 'function'
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
       : null;
 
-  const STAFF_ROSTER = [
+  const DEFAULT_STAFF_ROSTER = [
     // Doctors
     { id: 'dr_tripti', name: 'Dr. Tripti', role: 'Doctor', category: 'doctor' },
     { id: 'dr_priya', name: 'Dr. Priya', role: 'Doctor', category: 'doctor' },
@@ -198,8 +203,16 @@
   let staffSearchQuery = '';
   let customTimings = loadCustomTimings();
   let allDaysState = loadDaysState();
+  let managerPin = loadManagerPin();
+  let isEditUnlocked = sessionStorage.getItem(SESSION_UNLOCK_KEY) === 'true';
+  let { roster: STAFF_ROSTER, centres: BASE_CENTRES } = loadCustomRoster();
 
   // DOM References
+  const pinLockBtn = document.getElementById('pinLockBtn');
+  const downloadPngBtn = document.getElementById('downloadPngBtn');
+  const activityLogList = document.getElementById('activityLogList');
+  const activityCountBadge = document.getElementById('activityCountBadge');
+  const rosterModalTabs = document.getElementById('rosterModalTabs');
   const dateInput = document.getElementById('scheduleDate');
   const prevDayBtn = document.getElementById('prevDayBtn');
   const nextDayBtn = document.getElementById('nextDayBtn');
@@ -348,6 +361,71 @@
     return customTimings[slot.slotId] ?? slot.timing;
   }
 
+  function loadManagerPin() {
+    try {
+      return localStorage.getItem(STORAGE_KEY_PIN) || '1234';
+    } catch {
+      return '1234';
+    }
+  }
+
+  function saveManagerPin(newPin) {
+    managerPin = newPin;
+    localStorage.setItem(STORAGE_KEY_PIN, newPin);
+    pushToCloud(PIN_ROW_KEY, { pin: newPin });
+  }
+
+  function loadCustomRoster() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_ROSTER);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.roster) && Array.isArray(parsed.centres)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // fallback to defaults
+    }
+    return {
+      roster: DEFAULT_STAFF_ROSTER.map((s) => ({ ...s })),
+      centres: DEFAULT_CENTRES.map((c) => ({
+        ...c,
+        slots: c.slots.map((sl) => ({ ...sl })),
+      })),
+    };
+  }
+
+  function saveCustomRoster() {
+    const payload = { roster: STAFF_ROSTER, centres: BASE_CENTRES };
+    localStorage.setItem(STORAGE_KEY_ROSTER, JSON.stringify(payload));
+    pushToCloud(ROSTER_ROW_KEY, payload);
+  }
+
+  function getCategoryForRole(role) {
+    if (role === 'Doctor') return 'doctor';
+    if (role.includes('Optom')) return 'optom';
+    if (role.includes('MLOP')) return 'mlop';
+    if (role === 'Support Staff' || role === 'Security' || role === 'Driver') return 'support';
+    return 'admin_ot';
+  }
+
+  function applyEditModeUI() {
+    document.body.classList.toggle('view-only', !isEditUnlocked);
+    if (pinLockBtn) {
+      pinLockBtn.classList.toggle('pin-unlocked', isEditUnlocked);
+      pinLockBtn.innerHTML = isEditUnlocked
+        ? '&#128275; Edit Mode (Lock)'
+        : '&#128274; View Only (Unlock)';
+    }
+  }
+
+  function requireEditMode() {
+    if (isEditUnlocked) return true;
+    showToast('View-Only Mode: Click "View Only (Unlock)" and enter Manager PIN');
+    return false;
+  }
+
   function loadCustomTimings() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_TIMINGS);
@@ -434,6 +512,17 @@
           if (row.date_key === TIMINGS_ROW_KEY) {
             customTimings = row.data || {};
             localStorage.setItem(STORAGE_KEY_TIMINGS, JSON.stringify(customTimings));
+          } else if (row.date_key === ROSTER_ROW_KEY) {
+            if (Array.isArray(row.data?.roster) && Array.isArray(row.data?.centres)) {
+              STAFF_ROSTER = row.data.roster;
+              BASE_CENTRES = row.data.centres;
+              localStorage.setItem(STORAGE_KEY_ROSTER, JSON.stringify(row.data));
+            }
+          } else if (row.date_key === PIN_ROW_KEY) {
+            if (row.data?.pin) {
+              managerPin = String(row.data.pin);
+              localStorage.setItem(STORAGE_KEY_PIN, managerPin);
+            }
           } else {
             allDaysState[row.date_key] = row.data || {};
           }
@@ -453,7 +542,7 @@
           (payload) => {
             if (payload.eventType === 'DELETE') {
               const oldKey = payload.old?.date_key;
-              if (oldKey && oldKey !== TIMINGS_ROW_KEY) {
+              if (oldKey && oldKey !== TIMINGS_ROW_KEY && oldKey !== ROSTER_ROW_KEY && oldKey !== PIN_ROW_KEY) {
                 delete allDaysState[oldKey];
                 localStorage.setItem(STORAGE_KEY_DAYS, JSON.stringify(allDaysState));
                 renderAll();
@@ -465,6 +554,17 @@
             if (row.date_key === TIMINGS_ROW_KEY) {
               customTimings = row.data || {};
               localStorage.setItem(STORAGE_KEY_TIMINGS, JSON.stringify(customTimings));
+            } else if (row.date_key === ROSTER_ROW_KEY) {
+              if (Array.isArray(row.data?.roster) && Array.isArray(row.data?.centres)) {
+                STAFF_ROSTER = row.data.roster;
+                BASE_CENTRES = row.data.centres;
+                localStorage.setItem(STORAGE_KEY_ROSTER, JSON.stringify(row.data));
+              }
+            } else if (row.date_key === PIN_ROW_KEY) {
+              if (row.data?.pin) {
+                managerPin = String(row.data.pin);
+                localStorage.setItem(STORAGE_KEY_PIN, managerPin);
+              }
             } else {
               allDaysState[row.date_key] = row.data || {};
               localStorage.setItem(STORAGE_KEY_DAYS, JSON.stringify(allDaysState));
@@ -483,9 +583,10 @@
     if (!allDaysState[dateStr]) {
       allDaysState[dateStr] = {
         leaves: [],
-        leaveDurations: {}, // staffId -> { mode: 'Full Day' | 'Half Day (Morning)' | 'Half Day (Afternoon)' | 'Custom', custom: '' }
+        leaveDurations: {},
         overrides: {},
         customCentres: null,
+        activityLog: [],
         camp: {
           enabled: false,
           name: '',
@@ -496,7 +597,22 @@
     if (!allDaysState[dateStr].leaveDurations) {
       allDaysState[dateStr].leaveDurations = {};
     }
+    if (!Array.isArray(allDaysState[dateStr].activityLog)) {
+      allDaysState[dateStr].activityLog = [];
+    }
     return allDaysState[dateStr];
+  }
+
+  function logActivity(dateStr, message) {
+    const state = getDayState(dateStr);
+    const time = new Date().toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    state.activityLog.unshift({ time, text: message });
+    if (state.activityLog.length > 30) {
+      state.activityLog.length = 30;
+    }
   }
 
   const LEAVE_TIME_OPTIONS = [
@@ -522,16 +638,36 @@
     ).join('');
   }
 
-  function getCentresForDay(dayState) {
+  function getCentresForDay(dayState, dateStr = currentDate) {
     if (Array.isArray(dayState.customCentres) && dayState.customCentres.length > 0) {
       return dayState.customCentres.map((c) => ({
         ...c,
         slots: c.slots.map((s) => ({ ...s })),
       }));
     }
-    return DEFAULT_CENTRES.map((centre) => ({
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dayOfWeek = new Date(y, m - 1, d).getDay(); // 0=Sun, 1=Mon, ..., 4=Thu, 5=Fri
+    const isMWF = dayOfWeek === 1 || dayOfWeek === 3 || dayOfWeek === 5;
+    const isThursday = dayOfWeek === 4;
+
+    return BASE_CENTRES.map((centre) => ({
       ...centre,
-      slots: centre.slots.map((slot) => ({ ...slot })),
+      slots: centre.slots
+        .filter((slot) => {
+          // Smart rule: Dr. Suma only on Mon / Wed / Fri
+          if (slot.staffId === 'dr_suma' && !isMWF) return false;
+          return true;
+        })
+        .map((slot) => {
+          // Smart rule: Dr. Nazia shifts to 11:00 AM - 7:00 PM on Thursdays
+          if (slot.staffId === 'dr_nazia') {
+            return {
+              ...slot,
+              timing: isThursday ? '11:00 AM - 7:00 PM (Thu Shift)' : '9:00 AM - 5:00 PM',
+            };
+          }
+          return { ...slot };
+        }),
     }));
   }
 
@@ -543,6 +679,7 @@
   }
 
   function moveSlotBetweenCentres(sourceCentreId, sourceSlotId, targetCentreId, targetSlotId = null) {
+    if (!requireEditMode()) return;
     const dayState = getDayState();
     const centres = ensureCustomCentres(dayState);
     const srcCentre = centres.find((c) => c.id === sourceCentreId);
@@ -565,15 +702,20 @@
       tgtCentre.slots.push(movedSlot);
     }
 
-    saveDaysState();
-    renderAll();
     const staff = getStaffById(movedSlot.staffId);
     if (sourceCentreId !== targetCentreId) {
+      logActivity(currentDate, `Moved ${staff?.name || 'staff'} to ${tgtCentre.name}`);
+      saveDaysState();
+      renderAll();
       showToast(`Moved ${staff?.name || 'staff'} to ${tgtCentre.name}`);
+    } else {
+      saveDaysState();
+      renderAll();
     }
   }
 
   function dropPoolStaffOnCentre(staffId, targetCentreId, targetSlotId = null) {
+    if (!requireEditMode()) return;
     const dayState = getDayState();
     const centres = ensureCustomCentres(dayState);
     const tgtCentre = centres.find((c) => c.id === targetCentreId);
@@ -848,7 +990,7 @@
       const dd = String(day).padStart(2, '0');
       const dateStr = `${mainCalYear}-${mm}-${dd}`;
       const state = allDaysState[dateStr];
-      const dayCentres = state ? getCentresForDay(state) : DEFAULT_CENTRES;
+      const dayCentres = getCentresForDay(state || {}, dateStr);
       const leaveIds = state?.leaves || [];
 
       // Filter leaves by activeCentreFilter & activeFilter
@@ -933,13 +1075,34 @@
     renderCentres(dayState, resolved);
     renderCampSection(dayState, resolved);
     renderStaffPool(dayState, resolved);
+    renderActivityLog(dayState);
     renderPrintMeta(dayState, resolved);
+    applyEditModeUI();
     if (activeView === 'calendar') {
       renderMainCalendar();
     }
     if (plannedLeaveModal && !plannedLeaveModal.classList.contains('hidden')) {
       renderPlannedCalendar();
     }
+  }
+
+  function renderActivityLog(dayState) {
+    if (!activityLogList || !activityCountBadge) return;
+    const logs = dayState.activityLog || [];
+    activityCountBadge.textContent = logs.length;
+    if (logs.length === 0) {
+      activityLogList.innerHTML = '<span class="section-hint">No changes recorded today.</span>';
+      return;
+    }
+    activityLogList.innerHTML = logs
+      .map(
+        (item) => `
+        <div class="activity-item">
+          <span class="activity-time">${escapeHtml(item.time)}</span>
+          <span>${escapeHtml(item.text)}</span>
+        </div>`
+      )
+      .join('');
   }
 
   function renderKPIs(dayState, resolved) {
@@ -1164,13 +1327,20 @@
 
     centresGrid.querySelectorAll('.replacement-select').forEach((sel) => {
       sel.addEventListener('change', (e) => {
+        if (!requireEditMode()) {
+          renderAll();
+          return;
+        }
         const slotId = sel.dataset.slotId;
         const val = e.target.value;
         const dayState = getDayState();
         if (val === '__AUTO__') {
           delete dayState.overrides[slotId];
+          logActivity(currentDate, `Reverted ${slotId} to Auto Replace`);
         } else {
           dayState.overrides[slotId] = val;
+          const rep = getStaffById(val);
+          logActivity(currentDate, `Manual replacement: ${rep ? rep.name : 'Unfilled'}`);
         }
         saveDaysState();
         renderAll();
@@ -1693,22 +1863,59 @@
 
   // Actions
   function toggleLeave(staffId) {
+    if (!requireEditMode()) return;
     const dayState = getDayState();
+    const staff = getStaffById(staffId);
     const idx = dayState.leaves.indexOf(staffId);
     if (idx === -1) {
       dayState.leaves.push(staffId);
+      logActivity(currentDate, `${staff?.name || staffId} marked On Leave`);
     } else {
       dayState.leaves.splice(idx, 1);
+      logActivity(currentDate, `${staff?.name || staffId} marked Present`);
     }
     saveDaysState();
     renderAll();
   }
 
   function setCampEnabled(enabled) {
+    if (!requireEditMode()) return;
     const dayState = getDayState();
     dayState.camp.enabled = enabled;
+    logActivity(currentDate, enabled ? 'Camp Activated' : 'Set to No Camps');
     saveDaysState();
     renderAll();
+  }
+
+  async function downloadPNG() {
+    if (typeof window.html2canvas !== 'function') {
+      showToast('Image export library is still loading. Try Print / PDF.');
+      return;
+    }
+    const printSheet = document.getElementById('printSheet');
+    if (!printSheet) return;
+    showToast('Generating schedule image...');
+    printSheet.classList.add('png-capture');
+    try {
+      const canvas = await window.html2canvas(printSheet, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+      });
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ZMEC_Schedule_${currentDate}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast(`Saved ZMEC_Schedule_${currentDate}.png`);
+    } catch (err) {
+      console.error('PNG export error:', err);
+      showToast('Could not generate PNG (try Print / PDF).');
+    } finally {
+      printSheet.classList.remove('png-capture');
+    }
   }
 
   function escapeHtml(str) {
@@ -2189,6 +2396,7 @@
   }
 
   function openPlannedLeaveModal(preselectStaffId = null) {
+    if (!requireEditMode()) return;
     populatePlannedControls();
     if (preselectStaffId && getStaffById(preselectStaffId)) {
       plannedStaffSelect.value = preselectStaffId;
@@ -2206,37 +2414,199 @@
     plannedLeaveModal.classList.add('hidden');
   }
 
-  // Modal: Edit Timings
-  function openTimingsModal() {
-    modalBody.innerHTML = '';
-    const dayCentres = getCentresForDay(getDayState());
-    dayCentres.forEach((centre) => {
-      const group = document.createElement('div');
-      group.className = 'timing-edit-group';
-      group.innerHTML = `<h3>${centre.name}</h3>`;
+  // Modal: Edit Timings, Staff & PIN
+  let activeRosterTab = 'timings'; // 'timings' | 'staff' | 'pin'
 
-      centre.slots.forEach((slot) => {
-        const staff = getStaffById(slot.staffId);
-        if (!staff) return;
+  const ALL_ROLES = [
+    'Doctor', 'Senior Optom', 'Jr Optom', 'MLOP', 'MLOP & Centre Head',
+    'Centre Head', 'Counsellor', 'OPD Coordinator', 'Cashier',
+    'Accounts Head', 'Account', 'Pharmacist', 'OT Head', 'OT',
+    'Support Staff', 'Security', 'Driver',
+  ];
+
+  function renderRosterModalTab() {
+    modalBody.innerHTML = '';
+    rosterModalTabs.querySelectorAll('.filter-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.tab === activeRosterTab);
+    });
+    saveTimingsBtn.style.display = activeRosterTab === 'timings' ? '' : 'none';
+    restoreDefaultsBtn.style.display = activeRosterTab === 'timings' ? '' : 'none';
+
+    if (activeRosterTab === 'timings') {
+      const dayCentres = getCentresForDay(getDayState());
+      dayCentres.forEach((centre) => {
+        const group = document.createElement('div');
+        group.className = 'timing-edit-group';
+        group.innerHTML = `<h3>${centre.name}</h3>`;
+
+        centre.slots.forEach((slot) => {
+          const staff = getStaffById(slot.staffId);
+          if (!staff) return;
+          const row = document.createElement('div');
+          row.className = 'timing-edit-row';
+          row.innerHTML = `
+            <label for="timing_${slot.slotId}"><strong>${staff.name}</strong> <span class="badge ${getRoleBadgeClass(staff.role)}">${staff.role}</span></label>
+            <input
+              type="text"
+              id="timing_${slot.slotId}"
+              class="text-input timing-input"
+              data-slot-id="${slot.slotId}"
+              value="${escapeHtml(getSlotTiming(slot))}"
+              placeholder="e.g. 9:00 AM - 5:00 PM"
+            />
+          `;
+          group.appendChild(row);
+        });
+
+        modalBody.appendChild(group);
+      });
+      return;
+    }
+
+    if (activeRosterTab === 'staff') {
+      const roleOpts = ALL_ROLES.map((r) => `<option value="${r}">${r}</option>`).join('');
+      const centreOpts =
+        BASE_CENTRES.map((c) => `<option value="${c.id}">${c.name}</option>`).join('') +
+        `<option value="standby">Standby Pool (No fixed centre)</option>`;
+
+      const addBox = document.createElement('div');
+      addBox.className = 'staff-manager-form';
+      addBox.innerHTML = `
+        <div>
+          <label for="newStaffName">Staff Name</label>
+          <input type="text" id="newStaffName" class="text-input" placeholder="e.g. Dr. Ananya" />
+        </div>
+        <div>
+          <label for="newStaffRole">Role</label>
+          <select id="newStaffRole" class="select-input">${roleOpts}</select>
+        </div>
+        <div>
+          <label for="newStaffCentre">Home Centre</label>
+          <select id="newStaffCentre" class="select-input">${centreOpts}</select>
+        </div>
+        <div>
+          <label for="newStaffTiming">Shift Timing</label>
+          <input type="text" id="newStaffTiming" class="text-input" value="9:00 AM - 5:00 PM" />
+        </div>
+        <button type="button" id="addStaffSubmitBtn" class="btn btn-primary">+ Add</button>
+      `;
+      modalBody.appendChild(addBox);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'staff-manager-list';
+      STAFF_ROSTER.forEach((s) => {
+        const currentCentre = BASE_CENTRES.find((c) => c.slots.some((sl) => sl.staffId === s.id));
+        const curCentreId = currentCentre ? currentCentre.id : 'standby';
         const row = document.createElement('div');
-        row.className = 'timing-edit-row';
+        row.className = 'staff-manager-row';
         row.innerHTML = `
-          <label for="timing_${slot.slotId}"><strong>${staff.name}</strong> <span class="badge ${getRoleBadgeClass(staff.role)}">${staff.role}</span></label>
-          <input
-            type="text"
-            id="timing_${slot.slotId}"
-            class="text-input timing-input"
-            data-slot-id="${slot.slotId}"
-            value="${escapeHtml(getSlotTiming(slot))}"
-            placeholder="e.g. 9:00 AM - 5:00 PM"
-          />
+          <div>
+            <strong>${escapeHtml(s.name)}</strong>
+            <span class="badge ${getRoleBadgeClass(s.role)}">${escapeHtml(s.role)}</span>
+          </div>
+          <select class="select-input transfer-centre-select" data-staff-id="${s.id}" aria-label="Centre for ${escapeHtml(s.name)}">
+            ${BASE_CENTRES.map((c) => `<option value="${c.id}" ${c.id === curCentreId ? 'selected' : ''}>${c.name}</option>`).join('')}
+            <option value="standby" ${curCentreId === 'standby' ? 'selected' : ''}>Standby Pool</option>
+          </select>
+          <span class="section-hint">${escapeHtml(s.category)}</span>
+          <button type="button" class="btn btn-danger-ghost btn-sm remove-staff-btn" data-staff-id="${s.id}">Remove</button>
         `;
-        group.appendChild(row);
+        listEl.appendChild(row);
+      });
+      modalBody.appendChild(listEl);
+
+      document.getElementById('addStaffSubmitBtn').addEventListener('click', () => {
+        const name = document.getElementById('newStaffName').value.trim();
+        const role = document.getElementById('newStaffRole').value;
+        const centreId = document.getElementById('newStaffCentre').value;
+        const timing = document.getElementById('newStaffTiming').value.trim() || 'Timing TBD';
+        if (!name) {
+          showToast('Please enter a staff name');
+          return;
+        }
+        const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36)}`;
+        STAFF_ROSTER.push({ id, name, role, category: getCategoryForRole(role) });
+        if (centreId !== 'standby') {
+          const tgt = BASE_CENTRES.find((c) => c.id === centreId);
+          if (tgt) tgt.slots.push({ slotId: `${centreId}_${id}`, staffId: id, timing });
+        }
+        saveCustomRoster();
+        renderAll();
+        renderRosterModalTab();
+        showToast(`Added ${name} (${role})`);
       });
 
-      modalBody.appendChild(group);
-    });
+      listEl.querySelectorAll('.transfer-centre-select').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          const staffId = sel.dataset.staffId;
+          const newCentreId = e.target.value;
+          let preservedTiming = '9:00 AM - 5:00 PM';
+          BASE_CENTRES.forEach((c) => {
+            const idx = c.slots.findIndex((sl) => sl.staffId === staffId);
+            if (idx !== -1) {
+              preservedTiming = c.slots[idx].timing;
+              c.slots.splice(idx, 1);
+            }
+          });
+          if (newCentreId !== 'standby') {
+            const tgt = BASE_CENTRES.find((c) => c.id === newCentreId);
+            if (tgt) tgt.slots.push({ slotId: `${newCentreId}_${staffId}`, staffId, timing: preservedTiming });
+          }
+          saveCustomRoster();
+          renderAll();
+          showToast(`Transferred ${getStaffById(staffId)?.name} to ${newCentreId === 'standby' ? 'Standby Pool' : newCentreId.toUpperCase()}`);
+        });
+      });
 
+      listEl.querySelectorAll('.remove-staff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const staffId = btn.dataset.staffId;
+          const staff = getStaffById(staffId);
+          STAFF_ROSTER = STAFF_ROSTER.filter((s) => s.id !== staffId);
+          BASE_CENTRES.forEach((c) => {
+            c.slots = c.slots.filter((sl) => sl.staffId !== staffId);
+          });
+          saveCustomRoster();
+          renderAll();
+          renderRosterModalTab();
+          showToast(`Removed ${staff?.name || staffId}`);
+        });
+      });
+      return;
+    }
+
+    if (activeRosterTab === 'pin') {
+      modalBody.innerHTML = `
+        <div class="timing-edit-group">
+          <h3>Change Manager PIN</h3>
+          <p class="section-hint" style="margin-bottom:10px;">
+            Current PIN protects editing (leaves, replacements, drag &amp; drop, camps). Default PIN is <strong>1234</strong>.
+          </p>
+          <div class="timing-edit-row">
+            <label for="newManagerPinInput"><strong>New 4-Digit PIN</strong></label>
+            <input type="password" id="newManagerPinInput" class="text-input" maxlength="8" placeholder="Enter new PIN (e.g. 4321)" />
+          </div>
+          <div style="margin-top:10px;">
+            <button type="button" id="updatePinSaveBtn" class="btn btn-primary btn-sm">Update PIN</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('updatePinSaveBtn').addEventListener('click', () => {
+        const val = document.getElementById('newManagerPinInput').value.trim();
+        if (val.length < 4) {
+          showToast('PIN must be at least 4 characters');
+          return;
+        }
+        saveManagerPin(val);
+        showToast('Manager PIN updated and synced!');
+      });
+    }
+  }
+
+  function openTimingsModal() {
+    if (!requireEditMode()) return;
+    activeRosterTab = 'timings';
+    renderRosterModalTab();
     timingsModal.classList.remove('hidden');
   }
 
@@ -2304,7 +2674,35 @@
   });
 
   downloadCsvBtn.addEventListener('click', downloadCSV);
+  downloadPngBtn.addEventListener('click', downloadPNG);
   printPdfBtn.addEventListener('click', () => window.print());
+
+  pinLockBtn.addEventListener('click', () => {
+    if (isEditUnlocked) {
+      isEditUnlocked = false;
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+      applyEditModeUI();
+      showToast('Switched to View-Only Mode');
+      return;
+    }
+    const entered = window.prompt('Enter Manager PIN to unlock editing (Default: 1234):');
+    if (entered === null) return;
+    if (entered.trim() === managerPin) {
+      isEditUnlocked = true;
+      sessionStorage.setItem(SESSION_UNLOCK_KEY, 'true');
+      applyEditModeUI();
+      showToast('Edit Mode unlocked!');
+    } else {
+      showToast('Incorrect PIN');
+    }
+  });
+
+  rosterModalTabs.querySelectorAll('.filter-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      activeRosterTab = tab.dataset.tab;
+      renderRosterModalTab();
+    });
+  });
   copySummaryBtn.addEventListener('click', copySummaryText);
   copyLeavesBtn.addEventListener('click', openLeavesModal);
   closeLeavesModalBtn.addEventListener('click', closeLeavesModal);
