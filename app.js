@@ -226,6 +226,8 @@
   const authUserSelect = document.getElementById('authUserSelect');
   const authPinInput = document.getElementById('authPinInput');
   const authErrorMsg = document.getElementById('authErrorMsg');
+  const guestLoginBtn = document.getElementById('guestLoginBtn');
+  const manageDropdown = document.getElementById('manageDropdown');
   const downloadPngBtn = document.getElementById('downloadPngBtn');
   const activityLogList = document.getElementById('activityLogList');
   const activityCountBadge = document.getElementById('activityCountBadge');
@@ -396,10 +398,21 @@
     pushToCloud(ACCOUNTS_ROW_KEY, managerAccounts);
   }
 
+  const GUEST_ACCOUNT = {
+    id: 'guest',
+    name: 'Guest',
+    label: 'View Only',
+    scopeCentre: 'all',
+    scopeCategory: 'all',
+    isAdmin: false,
+    isGuest: true,
+  };
+
   function loadSessionUser() {
     try {
       const userId = sessionStorage.getItem(SESSION_USER_KEY);
       if (!userId) return null;
+      if (userId === 'guest') return { ...GUEST_ACCOUNT };
       return managerAccounts.find((a) => a.id === userId) || null;
     } catch {
       return null;
@@ -414,9 +427,9 @@
   }
 
   function applyAuthAndScopeUI() {
-    isEditUnlocked = Boolean(currentUser);
+    isEditUnlocked = Boolean(currentUser && !currentUser.isGuest);
     document.body.classList.toggle('auth-locked', !currentUser);
-    document.body.classList.toggle('view-only', !currentUser);
+    document.body.classList.toggle('view-only', !currentUser || Boolean(currentUser.isGuest));
     if (authGate) {
       authGate.classList.toggle('hidden', Boolean(currentUser));
     }
@@ -427,7 +440,13 @@
     }
 
     if (userProfileBtn) {
-      userProfileBtn.innerHTML = `&#128100; ${escapeHtml(currentUser.name)} &middot; Sign Out`;
+      userProfileBtn.innerHTML = currentUser.isGuest
+        ? '&#128065; Guest (View Only) &middot; Sign Out'
+        : `&#128100; ${escapeHtml(currentUser.name)} &middot; Sign Out`;
+    }
+
+    if (manageDropdown) {
+      manageDropdown.style.display = currentUser.isGuest ? 'none' : '';
     }
 
     centreFilterBar.querySelectorAll('.filter-tab').forEach((tab) => {
@@ -447,14 +466,14 @@
   }
 
   function canEditCentre(centreId) {
-    if (!currentUser) return false;
+    if (!currentUser || currentUser.isGuest) return false;
     if (currentUser.isAdmin) return true;
     if (currentUser.scopeCentre !== 'all') return centreId === currentUser.scopeCentre;
     return true;
   }
 
   function canEditSlot(centreId, staff) {
-    if (!currentUser) return false;
+    if (!currentUser || currentUser.isGuest) return false;
     if (currentUser.isAdmin) return true;
     if (currentUser.scopeCentre !== 'all' && centreId !== currentUser.scopeCentre) return false;
     if (currentUser.scopeCategory !== 'all' && staff?.category !== currentUser.scopeCategory) return false;
@@ -466,8 +485,8 @@
   }
 
   function requireEditMode() {
-    if (currentUser) return true;
-    showToast('Please sign in first');
+    if (currentUser && !currentUser.isGuest) return true;
+    showToast(currentUser?.isGuest ? 'Guest Mode: View Only' : 'Please sign in first');
     return false;
   }
 
@@ -2870,6 +2889,19 @@
     renderAll();
     showToast(`Signed in as ${account.name} (${account.label})`);
   });
+
+  if (guestLoginBtn) {
+    guestLoginBtn.addEventListener('click', () => {
+      authErrorMsg.classList.add('hidden');
+      currentUser = { ...GUEST_ACCOUNT };
+      activeCentreFilter = 'all';
+      activeFilter = 'all';
+      sessionStorage.setItem(SESSION_USER_KEY, 'guest');
+      applyAuthAndScopeUI();
+      renderAll();
+      showToast('Signed in as Guest (View Only)');
+    });
+  }
 
   rosterModalTabs.querySelectorAll('.filter-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
