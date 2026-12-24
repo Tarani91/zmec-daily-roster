@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261224f" />
+  <link rel="stylesheet" href="styles.css?v=20261224h" />
 </head>
 <body>
   <div class="app-shell">
@@ -121,6 +121,7 @@
             <div class="view-switcher" id="viewSwitcher" role="tablist" aria-label="Dashboard View">
               <button type="button" class="view-tab active" data-view="centres">Centre View</button>
               <button type="button" class="view-tab" data-view="calendar">&#128197; Calendar View</button>
+              <button type="button" class="view-tab hidden" id="hrDashboardTab" data-view="hr">&#128202; HR Dashboard</button>
             </div>
             <button type="button" id="resetDayBtn" class="btn btn-ghost btn-sm">Reset Day to Default</button>
           </div>
@@ -177,6 +178,45 @@
             <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
           </div>
           <div id="mainCalendarGrid" class="main-calendar-grid"></div>
+        </div>
+
+        <div id="mainHrView" class="main-hr-view hidden no-print">
+          <div class="hr-toolbar">
+            <div class="calendar-nav">
+              <button type="button" id="hrPrevMonthBtn" class="btn btn-secondary btn-sm">&lsaquo; Prev</button>
+              <strong id="hrMonthLabel" class="calendar-month-title"></strong>
+              <button type="button" id="hrNextMonthBtn" class="btn btn-secondary btn-sm">Next &rsaquo;</button>
+            </div>
+            <div class="hr-toolbar-actions">
+              <input type="text" id="hrSearchInput" class="text-input" placeholder="Search staff or centre..." aria-label="Search HR register" />
+              <button type="button" id="hrExportCsvBtn" class="btn btn-primary btn-sm">&#11015; Export HR Monthly CSV</button>
+            </div>
+          </div>
+
+          <div id="hrSummaryCards" class="hr-kpi-row"></div>
+          <div id="hrBreakdownGrid" class="hr-breakdown-grid"></div>
+
+          <div class="hr-table-card">
+            <div class="hr-table-header">
+              <h3>Monthly Attendance &amp; Leave Register</h3>
+              <span class="section-hint" id="hrTableSubtitle"></span>
+            </div>
+            <div class="hr-table-wrap">
+              <table class="hr-table">
+                <thead>
+                  <tr>
+                    <th>Staff Name</th>
+                    <th>Home Centre</th>
+                    <th>Role</th>
+                    <th>Full-Day Leaves</th>
+                    <th>Permissions (Hourly)</th>
+                    <th>Dates Recorded</th>
+                  </tr>
+                </thead>
+                <tbody id="hrTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -432,6 +472,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="app.js?v=20261224g"></script>
+  <script src="app.js?v=20261224h"></script>
 </body>
 </html>

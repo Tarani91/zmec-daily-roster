@@ -292,6 +292,17 @@
   const mainCalNextBtn = document.getElementById('mainCalNextBtn');
   const mainCalMonthLabel = document.getElementById('mainCalMonthLabel');
   const mainCalendarGrid = document.getElementById('mainCalendarGrid');
+  const hrDashboardTab = document.getElementById('hrDashboardTab');
+  const mainHrView = document.getElementById('mainHrView');
+  const hrPrevMonthBtn = document.getElementById('hrPrevMonthBtn');
+  const hrNextMonthBtn = document.getElementById('hrNextMonthBtn');
+  const hrMonthLabel = document.getElementById('hrMonthLabel');
+  const hrSearchInput = document.getElementById('hrSearchInput');
+  const hrExportCsvBtn = document.getElementById('hrExportCsvBtn');
+  const hrSummaryCards = document.getElementById('hrSummaryCards');
+  const hrBreakdownGrid = document.getElementById('hrBreakdownGrid');
+  const hrTableSubtitle = document.getElementById('hrTableSubtitle');
+  const hrTableBody = document.getElementById('hrTableBody');
   const toastEl = document.getElementById('toast');
   const syncStatusEl = document.getElementById('syncStatus');
 
@@ -472,6 +483,12 @@
     const manageStaffTab = rosterModalTabs?.querySelector('[data-tab="staff"]');
     if (manageStaffTab) {
       manageStaffTab.style.display = currentUser.isAdmin ? '' : 'none';
+    }
+    if (hrDashboardTab) {
+      hrDashboardTab.classList.toggle('hidden', !currentUser.isAdmin);
+      if (!currentUser.isAdmin && activeView === 'hr') {
+        setMainView('centres');
+      }
     }
   }
 
@@ -1180,9 +1197,12 @@
     return centreId === activeCentreFilter;
   }
 
-  let activeView = 'centres'; // 'centres' | 'calendar'
+  let activeView = 'centres'; // 'centres' | 'calendar' | 'hr'
   let mainCalYear = Number(currentDate.split('-')[0]);
   let mainCalMonth = Number(currentDate.split('-')[1]) - 1;
+  let hrMonthYear = Number(currentDate.split('-')[0]);
+  let hrMonthIdx = Number(currentDate.split('-')[1]) - 1;
+  let hrSearchQuery = '';
 
   function setMainView(view) {
     activeView = view;
@@ -1191,12 +1211,222 @@
     });
     centresGrid.classList.toggle('hidden', view !== 'centres');
     mainCalendarView.classList.toggle('hidden', view !== 'calendar');
+    if (mainHrView) mainHrView.classList.toggle('hidden', view !== 'hr');
     if (view === 'calendar') {
       const [y, m] = currentDate.split('-').map(Number);
       mainCalYear = y;
       mainCalMonth = m - 1;
       renderMainCalendar();
+    } else if (view === 'hr') {
+      renderHrDashboard();
     }
+  }
+
+  function computeHrMonthlyData() {
+    const mm = String(hrMonthIdx + 1).padStart(2, '0');
+    const monthPrefix = `${hrMonthYear}-${mm}-`;
+    const monthTitle = new Date(hrMonthYear, hrMonthIdx, 1).toLocaleDateString('en-IN', {
+      month: 'long',
+      year: 'numeric',
+    });
+
+    const staffMap = new Map();
+    STAFF_ROSTER.forEach((s) => {
+      const home = BASE_CENTRES.find((c) => c.slots.some((sl) => sl.staffId === s.id));
+      staffMap.set(s.id, {
+        staff: s,
+        centreName: home ? home.name : 'Standby Pool',
+        fullLeaves: 0,
+        permissions: 0,
+        dates: [],
+      });
+    });
+
+    const centreCounts = {};
+    BASE_CENTRES.forEach((c) => {
+      centreCounts[c.name] = { leaves: 0, permissions: 0 };
+    });
+    centreCounts['Standby Pool'] = { leaves: 0, permissions: 0 };
+
+    const deptCounts = {
+      Doctors: { leaves: 0, permissions: 0 },
+      Optoms: { leaves: 0, permissions: 0 },
+      MLOPs: { leaves: 0, permissions: 0 },
+      'Admin & OT': { leaves: 0, permissions: 0 },
+      'Support & Security': { leaves: 0, permissions: 0 },
+    };
+
+    const catToLabel = {
+      doctor: 'Doctors',
+      optom: 'Optoms',
+      mlop: 'MLOPs',
+      admin_ot: 'Admin & OT',
+      support: 'Support & Security',
+    };
+
+    let totalFullLeaves = 0;
+    let totalPermissions = 0;
+    let pendingRequests = 0;
+
+    Object.keys(allDaysState)
+      .filter((d) => d.startsWith(monthPrefix))
+      .sort()
+      .forEach((dateStr) => {
+        const st = allDaysState[dateStr];
+        if (!st) return;
+        pendingRequests += (st.borrowRequests || []).filter((r) => r.status === 'pending').length;
+
+        (st.leaves || []).forEach((staffId) => {
+          const rec = staffMap.get(staffId);
+          if (!rec) return;
+          const info = getLeaveDurationInfo(st, staffId);
+          const isPerm = info.mode === 'Custom';
+          const shortDate = dateStr.slice(8, 10);
+          if (isPerm) {
+            rec.permissions += 1;
+            totalPermissions += 1;
+            rec.dates.push(`${shortDate} (${info.label})`);
+            centreCounts[rec.centreName].permissions += 1;
+            deptCounts[catToLabel[rec.staff.category]].permissions += 1;
+          } else {
+            rec.fullLeaves += 1;
+            totalFullLeaves += 1;
+            rec.dates.push(`${shortDate} (Full)`);
+            centreCounts[rec.centreName].leaves += 1;
+            deptCounts[catToLabel[rec.staff.category]].leaves += 1;
+          }
+        });
+      });
+
+    const rows = Array.from(staffMap.values()).sort(
+      (a, b) => b.fullLeaves + b.permissions - (a.fullLeaves + a.permissions) || a.staff.name.localeCompare(b.staff.name)
+    );
+
+    return {
+      monthTitle,
+      monthPrefix: `${hrMonthYear}-${mm}`,
+      totalFullLeaves,
+      totalPermissions,
+      pendingRequests,
+      centreCounts,
+      deptCounts,
+      rows,
+    };
+  }
+
+  function renderHrDashboard() {
+    if (!mainHrView || !currentUser?.isAdmin) return;
+    const hrData = computeHrMonthlyData();
+    hrMonthLabel.textContent = hrData.monthTitle;
+
+    hrSummaryCards.innerHTML = `
+      <div class="kpi-card">
+        <span class="kpi-label">Total Staff</span>
+        <strong class="kpi-value">${STAFF_ROSTER.length}</strong>
+        <span class="kpi-sub">Active roster</span>
+      </div>
+      <div class="kpi-card kpi-danger">
+        <span class="kpi-label">Full-Day Leaves</span>
+        <strong class="kpi-value">${hrData.totalFullLeaves}</strong>
+        <span class="kpi-sub">In ${hrData.monthTitle}</span>
+      </div>
+      <div class="kpi-card kpi-warning">
+        <span class="kpi-label">Permissions (Hourly)</span>
+        <strong class="kpi-value">${hrData.totalPermissions}</strong>
+        <span class="kpi-sub">Custom time leaves</span>
+      </div>
+      <div class="kpi-card kpi-info">
+        <span class="kpi-label">Pending Requests</span>
+        <strong class="kpi-value">${hrData.pendingRequests}</strong>
+        <span class="kpi-sub">Borrow approvals</span>
+      </div>
+    `;
+
+    const centreRows = Object.entries(hrData.centreCounts)
+      .map(
+        ([name, c]) => `
+        <div class="hr-stat-row">
+          <strong>${escapeHtml(name)}</strong>
+          <span><strong>${c.leaves}</strong> Leave(s) &middot; <strong>${c.permissions}</strong> Permission(s)</span>
+        </div>`
+      )
+      .join('');
+
+    const deptRows = Object.entries(hrData.deptCounts)
+      .map(
+        ([name, c]) => `
+        <div class="hr-stat-row">
+          <strong>${escapeHtml(name)}</strong>
+          <span><strong>${c.leaves}</strong> Leave(s) &middot; <strong>${c.permissions}</strong> Permission(s)</span>
+        </div>`
+      )
+      .join('');
+
+    hrBreakdownGrid.innerHTML = `
+      <div class="hr-breakdown-card">
+        <h3>Centre-Wise Breakdown</h3>
+        <div class="hr-stat-list">${centreRows}</div>
+      </div>
+      <div class="hr-breakdown-card">
+        <h3>Department-Wise Breakdown</h3>
+        <div class="hr-stat-list">${deptRows}</div>
+      </div>
+    `;
+
+    const q = hrSearchQuery.trim().toLowerCase();
+    const filtered = hrData.rows.filter(
+      (r) =>
+        !q ||
+        r.staff.name.toLowerCase().includes(q) ||
+        r.centreName.toLowerCase().includes(q) ||
+        r.staff.role.toLowerCase().includes(q)
+    );
+
+    hrTableSubtitle.textContent = `Showing ${filtered.length} of ${hrData.rows.length} staff`;
+    hrTableBody.innerHTML = filtered
+      .map(
+        (r) => `
+        <tr>
+          <td><strong>${escapeHtml(r.staff.name)}</strong></td>
+          <td>${escapeHtml(r.centreName)}</td>
+          <td><span class="badge ${getRoleBadgeClass(r.staff.role)}">${escapeHtml(r.staff.role)}</span></td>
+          <td>${r.fullLeaves > 0 ? `<span class="badge badge-leave">${r.fullLeaves}</span>` : '0'}</td>
+          <td>${r.permissions > 0 ? `<span class="badge badge-auto">${r.permissions}</span>` : '0'}</td>
+          <td>${r.dates.length ? escapeHtml(r.dates.join(', ')) : '<span class="section-hint">—</span>'}</td>
+        </tr>`
+      )
+      .join('');
+  }
+
+  function downloadHrMonthlyCsv() {
+    const hrData = computeHrMonthlyData();
+    const csvRows = [
+      ['Month', 'Staff Name', 'Home Centre', 'Role', 'Full-Day Leaves', 'Permissions (Hourly)', 'Dates'],
+    ];
+    hrData.rows.forEach((r) => {
+      csvRows.push([
+        hrData.monthTitle,
+        r.staff.name,
+        r.centreName,
+        r.staff.role,
+        r.fullLeaves,
+        r.permissions,
+        r.dates.join('; ') || '-',
+      ]);
+    });
+    const csvContent =
+      '\uFEFF' +
+      csvRows.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ZMEC_HR_Leave_Register_${hrData.monthPrefix}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ZMEC_HR_Leave_Register_${hrData.monthPrefix}.csv`);
   }
 
   function renderMainCalendar() {
@@ -1315,6 +1545,8 @@
     applyEditModeUI();
     if (activeView === 'calendar') {
       renderMainCalendar();
+    } else if (activeView === 'hr') {
+      renderHrDashboard();
     }
     if (plannedLeaveModal && !plannedLeaveModal.classList.contains('hidden')) {
       renderPlannedCalendar();
@@ -3276,4 +3508,37 @@
 
   renderAll();
   initCloudSync();
+
+  if (hrPrevMonthBtn) {
+    hrPrevMonthBtn.addEventListener('click', () => {
+      hrMonthIdx -= 1;
+      if (hrMonthIdx < 0) {
+        hrMonthIdx = 11;
+        hrMonthYear -= 1;
+      }
+      renderHrDashboard();
+    });
+  }
+
+  if (hrNextMonthBtn) {
+    hrNextMonthBtn.addEventListener('click', () => {
+      hrMonthIdx += 1;
+      if (hrMonthIdx > 11) {
+        hrMonthIdx = 0;
+        hrMonthYear += 1;
+      }
+      renderHrDashboard();
+    });
+  }
+
+  if (hrSearchInput) {
+    hrSearchInput.addEventListener('input', (e) => {
+      hrSearchQuery = e.target.value;
+      renderHrDashboard();
+    });
+  }
+
+  if (hrExportCsvBtn) {
+    hrExportCsvBtn.addEventListener('click', downloadHrMonthlyCsv);
+  }
 })();
