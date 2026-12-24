@@ -1442,41 +1442,10 @@
       card.innerHTML = headerHtml;
       card.appendChild(slotsWrapper);
 
-      if (centreEditable) {
-        const existingIds = new Set(centre.slots.map((sl) => sl.staffId));
-        const borrowCandidates = STAFF_ROSTER.filter(
-          (s) =>
-            !existingIds.has(s.id) &&
-            (!currentUser || currentUser.scopeCategory === 'all' || s.category === currentUser.scopeCategory)
-        );
-        if (borrowCandidates.length > 0) {
-          const borrowBar = document.createElement('div');
-          borrowBar.className = 'no-print';
-          borrowBar.style.cssText = 'padding: 0 14px 12px;';
-          const opts = borrowCandidates
-            .map((s) => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.role)})</option>`)
-            .join('');
-          borrowBar.innerHTML = `
-            <select class="select-input borrow-staff-select" data-centre-id="${centre.id}" aria-label="Add or borrow staff to ${centre.name}">
-              <option value="">+ Add / Borrow Staff to ${centre.name}...</option>
-              ${opts}
-            </select>
-          `;
-          card.appendChild(borrowBar);
-        }
-      }
-
       centresGrid.appendChild(card);
     });
 
     centresGrid.classList.toggle('single-centre', renderedCount === 1);
-
-    centresGrid.querySelectorAll('.borrow-staff-select').forEach((sel) => {
-      sel.addEventListener('change', (e) => {
-        if (!e.target.value) return;
-        dropPoolStaffOnCentre(e.target.value, sel.dataset.centreId);
-      });
-    });
 
     // Bind slot events
     centresGrid.querySelectorAll('.staff-name-btn').forEach((btn) => {
