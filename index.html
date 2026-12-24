@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261224c" />
+  <link rel="stylesheet" href="styles.css?v=20261224f" />
 </head>
 <body>
   <div class="app-shell">
@@ -185,9 +185,12 @@
         <div class="side-panel-card">
           <div class="side-tabs no-print" id="sideTabBar" role="tablist" aria-label="Side Panel Tabs">
             <button type="button" class="side-tab active" data-side-tab="camps">Camps</button>
-            <button type="button" class="side-tab" data-side-tab="staff">Staff Pool</button>
+            <button type="button" class="side-tab" data-side-tab="staff">Staff</button>
+            <button type="button" class="side-tab" data-side-tab="requests">
+              Requests <span class="badge badge-neutral" id="requestsCountBadge">0</span>
+            </button>
             <button type="button" class="side-tab" data-side-tab="activity">
-              Activity <span class="badge badge-neutral" id="activityCountBadge">0</span>
+              Log <span class="badge badge-neutral" id="activityCountBadge">0</span>
             </button>
           </div>
 
@@ -226,7 +229,18 @@
             </div>
           </section>
 
-          <!-- Tab 3: Activity / Change Log -->
+          <!-- Tab 3: Borrow Requests -->
+          <section class="side-tab-pane hidden no-print" data-side-pane="requests" aria-label="Staff Borrow Requests">
+            <div class="roster-header">
+              <h2>Borrow Requests</h2>
+              <span class="badge badge-neutral">Locked Staff</span>
+            </div>
+            <div id="requestsList" class="requests-list">
+              <span class="section-hint">No borrow requests today.</span>
+            </div>
+          </section>
+
+          <!-- Tab 4: Activity / Change Log -->
           <section class="side-tab-pane hidden no-print" data-side-pane="activity" aria-label="Today's Activity Log">
             <div class="roster-header">
               <h2>Today&rsquo;s Activity Log</h2>
@@ -418,6 +432,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="app.js?v=20261224e"></script>
+  <script src="app.js?v=20261224f"></script>
 </body>
 </html>

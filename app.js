@@ -231,6 +231,8 @@
   const downloadPngBtn = document.getElementById('downloadPngBtn');
   const activityLogList = document.getElementById('activityLogList');
   const activityCountBadge = document.getElementById('activityCountBadge');
+  const requestsList = document.getElementById('requestsList');
+  const requestsCountBadge = document.getElementById('requestsCountBadge');
   const rosterModalTabs = document.getElementById('rosterModalTabs');
   const dateInput = document.getElementById('scheduleDate');
   const prevDayBtn = document.getElementById('prevDayBtn');
@@ -698,6 +700,8 @@
         leaveDurations: {},
         overrides: {},
         customCentres: null,
+        lockedStaff: [],
+        borrowRequests: [],
         activityLog: [],
         camp: {
           enabled: false,
@@ -708,6 +712,12 @@
     }
     if (!allDaysState[dateStr].leaveDurations) {
       allDaysState[dateStr].leaveDurations = {};
+    }
+    if (!Array.isArray(allDaysState[dateStr].lockedStaff)) {
+      allDaysState[dateStr].lockedStaff = [];
+    }
+    if (!Array.isArray(allDaysState[dateStr].borrowRequests)) {
+      allDaysState[dateStr].borrowRequests = [];
     }
     if (!Array.isArray(allDaysState[dateStr].activityLog)) {
       allDaysState[dateStr].activityLog = [];
@@ -791,6 +801,91 @@
     return dayState.customCentres;
   }
 
+  function toggleStaffLock(staffId) {
+    if (!requireEditMode()) return;
+    const dayState = getDayState();
+    const staff = getStaffById(staffId);
+    const idx = dayState.lockedStaff.indexOf(staffId);
+    if (idx === -1) {
+      dayState.lockedStaff.push(staffId);
+      logActivity(currentDate, `Locked ${staff?.name || staffId}`);
+      showToast(`Locked ${staff?.name || staffId}`);
+    } else {
+      dayState.lockedStaff.splice(idx, 1);
+      logActivity(currentDate, `Unlocked ${staff?.name || staffId}`);
+      showToast(`Unlocked ${staff?.name || staffId}`);
+    }
+    saveDaysState();
+    renderAll();
+  }
+
+  function canApproveRequest(req) {
+    if (!currentUser || currentUser.isGuest) return false;
+    if (currentUser.isAdmin) return true;
+    if (req.fromCentreId && currentUser.scopeCentre === req.fromCentreId) return true;
+    const st = getStaffById(req.staffId);
+    if (currentUser.scopeCategory === 'optom' && st?.category === 'optom') return true;
+    return false;
+  }
+
+  function createBorrowRequest(staffId, fromCentreId, fromCentreName, toCentreId, toCentreName) {
+    const dayState = getDayState();
+    const staff = getStaffById(staffId);
+    const duplicate = dayState.borrowRequests.find(
+      (r) => r.staffId === staffId && r.toCentreId === toCentreId && r.status === 'pending'
+    );
+    if (duplicate) {
+      showToast(`Borrow request for ${staff?.name} is already pending approval`);
+      return;
+    }
+    dayState.borrowRequests.unshift({
+      id: `req_${Date.now().toString(36)}`,
+      staffId,
+      fromCentreId,
+      fromCentreName,
+      toCentreId,
+      toCentreName,
+      requestedBy: currentUser?.name || 'Manager',
+      status: 'pending',
+      createdAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    });
+    logActivity(currentDate, `Requested ${staff?.name} (${fromCentreName} → ${toCentreName})`);
+    saveDaysState();
+    renderAll();
+    showToast(`Locked staff: Approval request sent to ${fromCentreName} / Leena / HR`);
+  }
+
+  function handleBorrowDecision(reqId, decision) {
+    const dayState = getDayState();
+    const req = dayState.borrowRequests.find((r) => r.id === reqId);
+    if (!req || req.status !== 'pending') return;
+    if (!canApproveRequest(req)) {
+      showToast('Only the home Centre Head, Leena, or HR can approve');
+      return;
+    }
+    req.status = decision;
+    const staff = getStaffById(req.staffId);
+    if (decision === 'approved') {
+      const centres = ensureCustomCentres(dayState);
+      const src = centres.find((c) => c.id === req.fromCentreId);
+      const tgt = centres.find((c) => c.id === req.toCentreId);
+      if (src && tgt) {
+        const sIdx = src.slots.findIndex((sl) => sl.staffId === req.staffId);
+        if (sIdx !== -1) {
+          const [moved] = src.slots.splice(sIdx, 1);
+          tgt.slots.push(moved);
+        }
+      }
+      logActivity(currentDate, `Approved move: ${staff?.name} (${req.fromCentreName} → ${req.toCentreName})`);
+      showToast(`Approved: Moved ${staff?.name} to ${req.toCentreName}`);
+    } else {
+      logActivity(currentDate, `Rejected move: ${staff?.name} to ${req.toCentreName}`);
+      showToast(`Rejected borrow request for ${staff?.name}`);
+    }
+    saveDaysState();
+    renderAll();
+  }
+
   function moveSlotBetweenCentres(sourceCentreId, sourceSlotId, targetCentreId, targetSlotId = null) {
     if (!requireEditMode()) return;
     const dayState = getDayState();
@@ -803,8 +898,14 @@
     if (srcIdx === -1) return;
 
     const movingStaff = getStaffById(srcCentre.slots[srcIdx].staffId);
-    if (!canEditSlot(sourceCentreId, movingStaff) || !canEditCentre(targetCentreId)) {
-      showToast('View Only: You can only move staff within your authorized centre/role');
+    if (!canEditSlot(targetCentreId, movingStaff)) {
+      showToast('View Only: You can only move staff into your authorized centre/role');
+      return;
+    }
+
+    const isLocked = dayState.lockedStaff.includes(movingStaff?.id);
+    if (sourceCentreId !== targetCentreId && isLocked && !currentUser.isAdmin && !canEditSlot(sourceCentreId, movingStaff)) {
+      createBorrowRequest(movingStaff.id, srcCentre.id, srcCentre.name, tgtCentre.id, tgtCentre.name);
       return;
     }
 
@@ -1199,6 +1300,7 @@
     renderCentres(dayState, resolved);
     renderCampSection(dayState, resolved);
     renderStaffPool(dayState, resolved);
+    renderBorrowRequests(dayState);
     renderActivityLog(dayState);
     renderPrintMeta(dayState, resolved);
     applyEditModeUI();
@@ -1208,6 +1310,58 @@
     if (plannedLeaveModal && !plannedLeaveModal.classList.contains('hidden')) {
       renderPlannedCalendar();
     }
+  }
+
+  function renderBorrowRequests(dayState) {
+    if (!requestsList || !requestsCountBadge) return;
+    const reqs = dayState.borrowRequests || [];
+    const pendingCount = reqs.filter((r) => r.status === 'pending').length;
+    requestsCountBadge.textContent = pendingCount;
+    requestsCountBadge.className = `badge ${pendingCount > 0 ? 'badge-auto' : 'badge-neutral'}`;
+
+    if (reqs.length === 0) {
+      requestsList.innerHTML = '<span class="section-hint">No borrow requests today.</span>';
+      return;
+    }
+
+    requestsList.innerHTML = reqs
+      .map((r) => {
+        const st = getStaffById(r.staffId);
+        const canApprove = r.status === 'pending' && canApproveRequest(r);
+        const statusPill =
+          r.status === 'pending'
+            ? '<span class="badge badge-auto">Pending</span>'
+            : r.status === 'approved'
+              ? '<span class="badge badge-ok">Approved</span>'
+              : '<span class="badge badge-leave">Rejected</span>';
+
+        return `
+          <div class="request-card ${r.status === 'pending' ? 'req-pending' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong>${escapeHtml(st?.name || r.staffId)}</strong>
+              ${statusPill}
+            </div>
+            <div>${escapeHtml(r.fromCentreName)} &rarr; <strong>${escapeHtml(r.toCentreName)}</strong></div>
+            <div class="section-hint">Requested by ${escapeHtml(r.requestedBy)} at ${escapeHtml(r.createdAt)}</div>
+            ${
+              canApprove
+                ? `<div class="request-actions">
+                     <button type="button" class="btn btn-primary btn-sm req-approve-btn" data-req-id="${r.id}">Approve</button>
+                     <button type="button" class="btn btn-danger-ghost btn-sm req-reject-btn" data-req-id="${r.id}">Reject</button>
+                   </div>`
+                : ''
+            }
+          </div>
+        `;
+      })
+      .join('');
+
+    requestsList.querySelectorAll('.req-approve-btn').forEach((btn) => {
+      btn.addEventListener('click', () => handleBorrowDecision(btn.dataset.reqId, 'approved'));
+    });
+    requestsList.querySelectorAll('.req-reject-btn').forEach((btn) => {
+      btn.addEventListener('click', () => handleBorrowDecision(btn.dataset.reqId, 'rejected'));
+    });
   }
 
   function renderActivityLog(dayState) {
@@ -1330,10 +1484,12 @@
 
         sectionSlots.forEach((slot) => {
           const slotEditable = canEditSlot(centre.id, slot.staff);
+          const isLocked = (dayState.lockedStaff || []).includes(slot.staff.id);
+          const canDragSlot = Boolean(currentUser && !currentUser.isGuest && (currentUser.scopeCategory === 'all' || slot.staff.category === currentUser.scopeCategory));
           const roleCls = getRoleBadgeClass(slot.staff.role);
           const row = document.createElement('div');
           row.className = `slot-row accent-${roleCls}`;
-          row.draggable = slotEditable;
+          row.draggable = canDragSlot;
           if (!slotEditable) row.classList.add('slot-readonly');
           row.dataset.centreId = centre.id;
           row.dataset.slotId = slot.slotId;
@@ -1421,16 +1577,27 @@
                   <span class="drag-handle no-print" title="Drag to move or rearrange">&#8942;&#8942;</span>
                   <button type="button" class="staff-name-btn" data-staff-id="${slot.staff.id}" title="${escapeHtml(slot.staff.role)} — Click to open Leave Calendar">${slot.staff.name}</button>
                   ${statusBadge}
+                  ${isLocked ? '<span class="badge badge-locked">&#128274; Locked</span>' : ''}
                 </div>
                 <span class="timing-pill">&#128338; ${escapeHtml(slot.timing)}</span>
               </div>
-              <button
-                type="button"
-                class="leave-toggle-btn no-print ${slot.isOnLeave ? 'active' : ''}"
-                data-staff-id="${slot.staff.id}"
-              >
-                ${slot.isOnLeave ? 'On Leave' : 'Mark Leave'}
-              </button>
+              <div class="slot-actions-group no-print">
+                <button
+                  type="button"
+                  class="lock-toggle-btn ${isLocked ? 'active' : ''}"
+                  data-staff-id="${slot.staff.id}"
+                  title="${isLocked ? 'Unlock staff so other centres can borrow without approval' : 'Lock staff (requires approval to borrow)'}"
+                >
+                  ${isLocked ? '&#128274; Locked' : '&#128275; Lock'}
+                </button>
+                <button
+                  type="button"
+                  class="leave-toggle-btn ${slot.isOnLeave ? 'active' : ''}"
+                  data-staff-id="${slot.staff.id}"
+                >
+                  ${slot.isOnLeave ? 'On Leave' : 'Mark Leave'}
+                </button>
+              </div>
             </div>
             ${replacementHtml}
           `;
@@ -1457,6 +1624,10 @@
 
     centresGrid.querySelectorAll('.leave-toggle-btn').forEach((btn) => {
       btn.addEventListener('click', () => toggleLeave(btn.dataset.staffId));
+    });
+
+    centresGrid.querySelectorAll('.lock-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => toggleStaffLock(btn.dataset.staffId));
     });
 
     centresGrid.querySelectorAll('.replacement-select').forEach((sel) => {
