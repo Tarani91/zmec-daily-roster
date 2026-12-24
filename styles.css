@@ -1152,12 +1152,15 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 4px 0;
 }
 
 .calendar-month-title {
   font-size: 15px;
   font-weight: 700;
+  min-width: 130px;
+  text-align: center;
 }
 
 .calendar-weekdays {
