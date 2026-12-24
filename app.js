@@ -329,6 +329,14 @@
     });
   }
 
+  function getInitials(name) {
+    const cleaned = String(name || '').replace(/^Dr\.\s*/i, '').trim();
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
   function getStaffById(id) {
     return STAFF_ROSTER.find((s) => s.id === id) || null;
   }
@@ -1317,13 +1325,14 @@
 
         const headingEl = document.createElement('div');
         headingEl.className = 'branch-section-heading';
-        headingEl.textContent = sectionName;
+        headingEl.textContent = `${sectionName} (${sectionSlots.length})`;
         slotsWrapper.appendChild(headingEl);
 
         sectionSlots.forEach((slot) => {
           const slotEditable = canEditSlot(centre.id, slot.staff);
+          const roleCls = getRoleBadgeClass(slot.staff.role);
           const row = document.createElement('div');
-          row.className = 'slot-row';
+          row.className = `slot-row accent-${roleCls}`;
           row.draggable = slotEditable;
           if (!slotEditable) row.classList.add('slot-readonly');
           row.dataset.centreId = centre.id;
@@ -1410,7 +1419,7 @@
               <div class="staff-identity">
                 <div class="staff-name-line">
                   <span class="drag-handle no-print" title="Drag to move or rearrange">&#8942;&#8942;</span>
-                  <span class="role-dot ${getRoleBadgeClass(slot.staff.role)}" data-role="${escapeHtml(slot.staff.role)}" title="${escapeHtml(slot.staff.role)}"></span>
+                  <span class="staff-avatar ${getRoleBadgeClass(slot.staff.role)}" data-role="${escapeHtml(slot.staff.role)}" title="${escapeHtml(slot.staff.role)}">${getInitials(slot.staff.name)}</span>
                   <button type="button" class="staff-name-btn" data-staff-id="${slot.staff.id}" title="Click to open ${escapeHtml(slot.staff.name)}'s Leave Calendar">${slot.staff.name}</button>
                   ${statusBadge}
                 </div>
