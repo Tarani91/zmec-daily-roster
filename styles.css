@@ -1439,6 +1439,22 @@ body.view-only .camp-form select {
   background: var(--surface-alt);
 }
 
+.slot-row.slot-readonly {
+  cursor: default;
+}
+
+.slot-row.slot-readonly .leave-toggle-btn,
+.slot-row.slot-readonly .replacement-controls,
+.slot-row.slot-readonly .leave-duration-row,
+.slot-row.slot-readonly .drag-handle {
+  display: none !important;
+}
+
+.slot-row.slot-readonly .staff-name-btn {
+  cursor: default;
+  pointer-events: none;
+}
+
 /* Modal Tabs & Staff Manager */
 .modal-tabs {
   display: flex;

@@ -430,33 +430,35 @@
       userProfileBtn.innerHTML = `&#128100; ${escapeHtml(currentUser.name)} &middot; Sign Out`;
     }
 
-    // Enforce centre & department scope
-    if (currentUser.scopeCentre !== 'all') {
-      activeCentreFilter = currentUser.scopeCentre;
-    }
-    if (currentUser.scopeCategory !== 'all') {
-      activeFilter = currentUser.scopeCategory;
-    }
-
     centreFilterBar.querySelectorAll('.filter-tab').forEach((tab) => {
-      const c = tab.dataset.centre;
-      const allowed = currentUser.scopeCentre === 'all' || c === currentUser.scopeCentre;
-      tab.style.display = allowed ? '' : 'none';
-      tab.classList.toggle('active', c === activeCentreFilter);
+      tab.style.display = '';
+      tab.classList.toggle('active', tab.dataset.centre === activeCentreFilter);
     });
 
     roleFilterBar.querySelectorAll('.filter-tab').forEach((tab) => {
-      const f = tab.dataset.filter;
-      const allowed = currentUser.scopeCategory === 'all' || f === currentUser.scopeCategory;
-      tab.style.display = allowed ? '' : 'none';
-      tab.classList.toggle('active', f === activeFilter);
+      tab.style.display = '';
+      tab.classList.toggle('active', tab.dataset.filter === activeFilter);
     });
 
-    // Lock Camps tab for single-department Optom-only view if desired, or allow viewing
     const manageStaffTab = rosterModalTabs?.querySelector('[data-tab="staff"]');
     if (manageStaffTab) {
       manageStaffTab.style.display = currentUser.isAdmin ? '' : 'none';
     }
+  }
+
+  function canEditCentre(centreId) {
+    if (!currentUser) return false;
+    if (currentUser.isAdmin) return true;
+    if (currentUser.scopeCentre !== 'all') return centreId === currentUser.scopeCentre;
+    return true;
+  }
+
+  function canEditSlot(centreId, staff) {
+    if (!currentUser) return false;
+    if (currentUser.isAdmin) return true;
+    if (currentUser.scopeCentre !== 'all' && centreId !== currentUser.scopeCentre) return false;
+    if (currentUser.scopeCategory !== 'all' && staff?.category !== currentUser.scopeCategory) return false;
+    return true;
   }
 
   function applyEditModeUI() {
@@ -773,6 +775,12 @@
     const srcIdx = srcCentre.slots.findIndex((s) => s.slotId === sourceSlotId);
     if (srcIdx === -1) return;
 
+    const movingStaff = getStaffById(srcCentre.slots[srcIdx].staffId);
+    if (!canEditSlot(sourceCentreId, movingStaff) || !canEditCentre(targetCentreId)) {
+      showToast('View Only: You can only move staff within your authorized centre/role');
+      return;
+    }
+
     const [movedSlot] = srcCentre.slots.splice(srcIdx, 1);
 
     if (targetSlotId) {
@@ -800,6 +808,11 @@
 
   function dropPoolStaffOnCentre(staffId, targetCentreId, targetSlotId = null) {
     if (!requireEditMode()) return;
+    const droppedStaff = getStaffById(staffId);
+    if (!canEditSlot(targetCentreId, droppedStaff)) {
+      showToast('View Only: You can only edit your authorized centre/role');
+      return;
+    }
     const dayState = getDayState();
     const centres = ensureCustomCentres(dayState);
     const tgtCentre = centres.find((c) => c.id === targetCentreId);
@@ -1021,17 +1034,11 @@
   }
 
   function matchesFilter(staff) {
-    if (currentUser && currentUser.scopeCategory !== 'all') {
-      if (staff?.category !== currentUser.scopeCategory) return false;
-    }
     if (activeFilter === 'all') return true;
     return staff?.category === activeFilter;
   }
 
   function matchesCentre(centreId) {
-    if (currentUser && currentUser.scopeCentre !== 'all') {
-      return centreId === currentUser.scopeCentre;
-    }
     if (activeCentreFilter === 'all') return true;
     return centreId === activeCentreFilter;
   }
@@ -1252,9 +1259,9 @@
     resolved.resolvedCentres.forEach((centre) => {
       if (!matchesCentre(centre.id)) return;
       const visibleSlots = centre.slots.filter((slot) => matchesFilter(slot.staff));
-      if (activeFilter !== 'all' && visibleSlots.length === 0) return;
       renderedCount += 1;
 
+      const centreEditable = canEditCentre(centre.id);
       const card = document.createElement('article');
       card.className = 'centre-card';
       card.dataset.centreId = centre.id;
@@ -1268,12 +1275,19 @@
               ${centre.activeHeadcount}/${centre.slots.length} Active
             </span>
           </div>
-          <span class="badge badge-neutral">Min ${centre.minRequired}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${!centreEditable ? '<span class="badge badge-neutral">View Only</span>' : ''}
+            <span class="badge badge-neutral">Min ${centre.minRequired}</span>
+          </div>
         </div>
       `;
 
       const slotsWrapper = document.createElement('div');
       slotsWrapper.className = 'centre-slots';
+
+      if (visibleSlots.length === 0) {
+        slotsWrapper.innerHTML = `<div class="no-camp-state" style="padding:14px;">No staff in this filter${centreEditable ? ' &mdash; drag &amp; drop here to assign.' : '.'}</div>`;
+      }
 
       // Group visible slots under branch section headings
       BRANCH_SECTIONS.forEach((sectionName) => {
@@ -1288,9 +1302,11 @@
         slotsWrapper.appendChild(headingEl);
 
         sectionSlots.forEach((slot) => {
+          const slotEditable = canEditSlot(centre.id, slot.staff);
           const row = document.createElement('div');
           row.className = 'slot-row';
-          row.draggable = true;
+          row.draggable = slotEditable;
+          if (!slotEditable) row.classList.add('slot-readonly');
           row.dataset.centreId = centre.id;
           row.dataset.slotId = slot.slotId;
           if (slot.isOnLeave) row.classList.add('is-leave');
@@ -2846,6 +2862,8 @@
     }
     authErrorMsg.classList.add('hidden');
     currentUser = account;
+    activeCentreFilter = account.scopeCentre !== 'all' ? account.scopeCentre : 'all';
+    activeFilter = account.scopeCategory !== 'all' ? account.scopeCategory : 'all';
     sessionStorage.setItem(SESSION_USER_KEY, account.id);
     authPinInput.value = '';
     applyAuthAndScopeUI();
